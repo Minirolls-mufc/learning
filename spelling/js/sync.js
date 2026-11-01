@@ -8,6 +8,10 @@ function syncToCloud(isSilent = false) {
 }
 
 async function performCloudSync(isSilent = false) {
+  if (LOCAL_PREVIEW) {
+    if (!isSilent) alert('本地试用数据仅保存在此浏览器');
+    return;
+  }
   let toast = null;
   if (isSilent) {
     toast = document.createElement('div');
@@ -17,18 +21,20 @@ async function performCloudSync(isSilent = false) {
   }
 
   try {
+    await studentSplitWrites;
     const curriculum = await loadCurriculum();
     const tx = db.transaction(['wordSets', 'groups', 'wrongBank'], 'readonly');
-    const [sets, groups, wrongs, achievement, syncMeta] = await Promise.all([
+    const [sets, groups, wrongs, achievement, syncMeta, studentSplits] = await Promise.all([
       getAllStrict(tx.objectStore('wordSets')),
       getAllStrict(tx.objectStore('groups')),
       getAllStrict(tx.objectStore('wrongBank')),
       getAchievementState(),
-      getAppState('syncMeta')
+      getAppState('syncMeta'),
+      getStudentSplitState()
     ]);
     await putAppState(achievement);
 
-    const cloudData = buildCloudData(sets, groups, wrongs, achievement, syncMeta, curriculum);
+    const cloudData = buildCloudData(sets, groups, wrongs, achievement, syncMeta, curriculum, studentSplits.words);
     const payload = { updatedAt: cloudData.updatedAt, data: cloudData };
     const body = JSON.stringify(payload);
     const payloadBytes = new TextEncoder().encode(body).length;
@@ -44,6 +50,7 @@ async function performCloudSync(isSilent = false) {
       body
     });
     if (!res.ok) throw new Error('Cloud upload failed');
+    await acknowledgeStudentSplits(studentSplits.words);
 
     await putAppState({
       key: 'syncMeta',
@@ -80,6 +87,7 @@ async function performCloudSync(isSilent = false) {
 }
 
 async function syncFromCloud() {
+  if (LOCAL_PREVIEW) return alert('本地试用不连接正式云端');
   if (!confirm('⚠️ 将从云端下载并【覆盖】当前所有数据。确定吗？')) return;
   try {
     const [content, curriculum] = await Promise.all([fetchCloudContent(), loadCurriculum()]);

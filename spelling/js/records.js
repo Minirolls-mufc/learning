@@ -99,10 +99,11 @@ function playSuccessTone() {
 
 async function exportAllData() {
   try {
+    await studentSplitWrites;
     const tx = db.transaction(['wordSets', 'groups', 'wrongBank'], 'readonly');
-    const [sets, groups, wrongs, achievement, curriculum] = await Promise.all([
+    const [sets, groups, wrongs, achievement, curriculum, studentSplits] = await Promise.all([
       getAllStrict(tx.objectStore('wordSets')), getAllStrict(tx.objectStore('groups')),
-      getAllStrict(tx.objectStore('wrongBank')), getAchievementState(), loadCurriculum()
+      getAllStrict(tx.objectStore('wrongBank')), getAchievementState(), loadCurriculum(), getStudentSplitState()
     ]);
     const data = {
       dataVersion: DATA_VERSION,
@@ -111,6 +112,7 @@ async function exportAllData() {
       groups,
       wrongBank: wrongs.map(w => normalizeWrongRecord(w, STATS_VERSION)),
       achievement: achievementForCloud(achievement),
+      studentSplits: studentSplits.words,
       contentOverrides: buildContentOverrides(sets, groups, curriculum),
       exportDate: new Date().toISOString()
     };
@@ -148,6 +150,7 @@ function importData(inputEl) {
         state = {
           baseCurriculum: curriculum,
           wordSets, groups, wrongBank, achievement,
+          studentSplits: StudentSplits.normalize(data.studentSplits),
           syncMeta: {
             key: 'syncMeta', dataVersion: DATA_VERSION,
             curriculumVersion: curriculum.curriculumVersion,

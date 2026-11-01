@@ -87,6 +87,7 @@ function renderPracticeSetRoute(setId) {
 
 function renderCurrentRoute() {
   if (!routerReady) return;
+  releaseLearnSurface();
   clearNavigationGuard();
   const [section, action, value, extra] = routeParts();
 

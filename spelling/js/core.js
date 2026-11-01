@@ -7,6 +7,8 @@ const CURRICULUM_URL = 'curriculum.json';
 const RECENT_LOG_DAYS = 90;
 const CLOUD_WARNING_BYTES = 80 * 1024;
 const CLOUD_MAX_BYTES = 90 * 1024;
+const LOCAL_PREVIEW = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('preview') === '1';
+let studentSplitWrites = Promise.resolve();
 
 /* ==================== STATE ==================== */
 let db;
@@ -38,7 +40,7 @@ document.addEventListener('click', unlockAudio, { once: true });
 
 /* ==================== DB INIT (v7) ==================== */
 // Database version 2 adds appState for compact cloud metadata and achievements.
-const DB_REQ = indexedDB.open('romeo_spelling_v7', 2);
+const DB_REQ = indexedDB.open(LOCAL_PREVIEW ? 'romeo_spelling_preview' : 'romeo_spelling_v7', 2);
 DB_REQ.onupgradeneeded = (e) => {
   db = e.target.result;
   if (!db.objectStoreNames.contains('wordSets'))
@@ -54,8 +56,22 @@ DB_REQ.onupgradeneeded = (e) => {
 };
 DB_REQ.onsuccess = (e) => {
   db = e.target.result;
-  migrateFromV6().then(() => autoRestoreFromCloud());
+  if (LOCAL_PREVIEW) startLocalPreview();
+  else migrateFromV6().then(() => autoRestoreFromCloud());
 };
+
+async function startLocalPreview() {
+  try {
+    const curriculum = await loadCurriculum();
+    const tx = db.transaction('wordSets', 'readonly');
+    const sets = await getAllStrict(tx.objectStore('wordSets'));
+    if (!sets.length) await replaceLocalState(decodeCloudData({ dataVersion: DATA_VERSION }, curriculum));
+    document.querySelector('.brand-sub').textContent = '本地试用';
+    startRouter();
+  } catch (error) {
+    document.getElementById('app').textContent = '本地词表加载失败，请刷新重试';
+  }
+}
 
 function showLoadingOverlay(msg) {
   const el = document.createElement('div');
@@ -105,7 +121,7 @@ async function autoRestoreFromCloud() {
     ]);
     const state = decodeCloudData(content, curriculum);
     baseCurriculum = state.baseCurriculum;
-    await replaceLocalState(state);
+    await replaceLocalState(state, true);
 
     document.getElementById('loadingMsg').textContent = '✅ 同步完成';
     await new Promise(r => setTimeout(r, 600));
@@ -204,6 +220,48 @@ async function putAppState(record) {
   const tx = db.transaction('appState', 'readwrite');
   tx.objectStore('appState').put(record);
   await transactionDone(tx);
+}
+
+async function getStudentSplitState() {
+  const record = await getAppState('studentSplits');
+  return { key: 'studentSplits', words: StudentSplits.normalize(record?.words), pending: StudentSplits.normalize(record?.pending) };
+}
+
+function queueStudentSplitWrite(update) {
+  const task = studentSplitWrites.catch(() => {}).then(update);
+  studentSplitWrites = task;
+  return task;
+}
+
+function saveStudentSplit(word, boundaries) {
+  const key = normalizeWordKey(word);
+  const record = { b: StudentSplits.boundaries(word, boundaries), t: new Date().toISOString() };
+  return queueStudentSplitWrite(async () => {
+    const state = await getStudentSplitState();
+    state.words[key] = record;
+    state.pending[key] = record;
+    await putAppState(state);
+  });
+}
+
+function acknowledgeStudentSplits(uploaded) {
+  return queueStudentSplitWrite(async () => {
+    const state = await getStudentSplitState();
+    Object.entries(state.pending).forEach(([key, record]) => {
+      if (JSON.stringify(record) === JSON.stringify(uploaded[key])) delete state.pending[key];
+    });
+    await putAppState(state);
+  });
+}
+
+async function syncStudentSplits() {
+  try {
+    await studentSplitWrites;
+    const state = await getStudentSplitState();
+    if (Object.keys(state.pending).length && !LOCAL_PREVIEW) await syncToCloud(true);
+  } catch (error) {
+    // Pending local records are retried by the next sync.
+  }
 }
 
 function normalizeCurriculum(raw) {
@@ -356,6 +414,7 @@ function decodeCloudData(content, curriculum) {
       groups: effective.groups,
       wrongBank: expandWordStats(content.wordStats || {}),
       achievement: normalizeAchievement(content.achievement || {}),
+      studentSplits: StudentSplits.normalize(content.studentSplits),
       syncMeta: {
         key: 'syncMeta', dataVersion: DATA_VERSION,
         curriculumVersion: curriculum.curriculumVersion,
@@ -378,6 +437,7 @@ function decodeCloudData(content, curriculum) {
     groups,
     wrongBank: (content.wrongBank || []).map(w => normalizeWrongRecord(w, content.statsVersion)),
     achievement: buildAchievementFromLogs(content.practiceLogs || []),
+    studentSplits: StudentSplits.normalize(content.studentSplits),
     syncMeta: {
       key: 'syncMeta', dataVersion: DATA_VERSION,
       curriculumVersion: legacyCurriculum.curriculumVersion,
@@ -387,7 +447,13 @@ function decodeCloudData(content, curriculum) {
   };
 }
 
-async function replaceLocalState(state) {
+async function replaceLocalState(state, preserveStudentSplits = false) {
+  await studentSplitWrites;
+  const incoming = StudentSplits.normalize(state.studentSplits);
+  const local = preserveStudentSplits ? await getStudentSplitState() : null;
+  const words = local ? StudentSplits.merge(incoming, local.words) : incoming;
+  const pending = Object.fromEntries(Object.entries(words)
+    .filter(([key, record]) => JSON.stringify(record) !== JSON.stringify(incoming[key])));
   const stores = ['wordSets', 'groups', 'wrongBank', 'practiceLogs', 'appState'];
   const tx = db.transaction(stores, 'readwrite');
   stores.forEach(name => tx.objectStore(name).clear());
@@ -396,6 +462,7 @@ async function replaceLocalState(state) {
   state.wrongBank.forEach(record => tx.objectStore('wrongBank').put(record));
   tx.objectStore('appState').put(normalizeAchievement(state.achievement));
   tx.objectStore('appState').put(state.syncMeta);
+  tx.objectStore('appState').put({ key: 'studentSplits', words, pending });
   await transactionDone(tx);
 }
 
@@ -538,7 +605,7 @@ function achievementForCloud(raw) {
   };
 }
 
-function buildCloudData(sets, groups, wrongs, achievement, syncMeta, curriculum) {
+function buildCloudData(sets, groups, wrongs, achievement, syncMeta, curriculum, studentSplits = {}) {
   return {
     dataVersion: DATA_VERSION,
     curriculumVersion: curriculum.curriculumVersion,
@@ -546,7 +613,8 @@ function buildCloudData(sets, groups, wrongs, achievement, syncMeta, curriculum)
     updatedAt: new Date().toISOString(),
     contentOverrides: buildContentOverrides(sets, groups, curriculum),
     wordStats: compactWordStats(wrongs),
-    achievement: achievementForCloud(achievement)
+    achievement: achievementForCloud(achievement),
+    studentSplits: StudentSplits.compact(studentSplits)
   };
 }
 
