@@ -452,6 +452,16 @@ body{font-family:'Nunito','Noto Sans SC',sans-serif;background:var(--bg);color:v
 .hanzi-grid.current .learn-svg-board{background:#fff8f1}
 .hanzi-grid.current.success .learn-svg-board{background:#f0fdf4}
 .grid-fallback-glyph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Noto Sans SC',sans-serif;font-size:4.5rem;font-weight:600;line-height:1;color:var(--ink)}
+.learn-annotation-canvas{position:absolute;inset:0;z-index:5;width:100%;height:100%;pointer-events:none;touch-action:auto}
+.learn-annotation-canvas.active{pointer-events:auto;touch-action:none;cursor:crosshair}
+.learn-annotation-canvas.active.eraser{cursor:cell}
+.learn-board-toolbar{display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;width:100%;flex-wrap:wrap}
+.learn-board-btn{min-height:34px;padding:0 12px;border:1.5px solid var(--border);border-radius:8px;background:#fff;color:var(--muted);font:800 .7rem inherit;cursor:pointer;transition:border-color .15s,background .15s,color .15s,box-shadow .15s}
+.learn-board-btn:hover:not(:disabled){border-color:var(--o2);color:var(--ink)}
+.learn-board-btn:disabled{opacity:.42;cursor:default}
+.learn-board-btn.board-active{border-color:var(--o1);background:#fff5ec;color:var(--o1);box-shadow:0 0 0 3px rgba(255,107,0,.1)}
+.learn-board-btn.tool-active{border-color:#16a34a;background:#f0fdf4;color:#15803d;box-shadow:0 0 0 3px rgba(22,163,74,.09)}
+.learn-board-btn.eraser.tool-active{border-color:#64748b;background:#f8fafc;color:#475569;box-shadow:0 0 0 3px rgba(100,116,139,.09)}
 .learn-svg-board{width:100%;height:100%;background:#fff;border:2px solid var(--o3);border-radius:8px;box-shadow:0 4px 14px rgba(255,107,0,.1)}
 .learn-options{width:100%;display:flex;align-items:stretch;justify-content:center;gap:12px;flex-wrap:wrap;min-height:82px}
 .learn-option{width:112px;min-height:92px;border:2px solid #ded7cf;border-radius:8px;background:#fff;color:#333;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .15s,background .15s,transform .15s;font-family:inherit}
@@ -650,6 +660,7 @@ body{font-family:'Nunito','Noto Sans SC',sans-serif;background:var(--bg);color:v
   .pronunciation-row{gap:9px;min-height:60px}
   .learn-pinyin,.review-pinyin{font-size:2.5rem;gap:9px;min-height:54px}
   .speak-icon-btn{width:46px;height:46px;font-size:1.1rem}
+  .learn-board-toolbar{gap:5px}.learn-board-btn{min-height:32px;padding:0 9px;font-size:.66rem}
   .learn-word,.review-word{grid-template-columns:repeat(var(--char-count),minmax(0,1fr))!important;max-width:100%!important;gap:6px}
   .learn-options.stroke-options{grid-template-columns:repeat(auto-fit,64px);gap:7px}
   .learn-options.stroke-options .learn-option{width:64px;min-height:60px}
@@ -853,6 +864,7 @@ body{font-family:'Nunito','Noto Sans SC',sans-serif;background:var(--bg);color:v
     <div class="learning-shell" id="learning-shell">
       <div class="flow-head"><span class="flow-step" id="learn-stage"></span><div class="flow-dots" id="learn-dots"></div></div>
       <div class="pronunciation-row"><div class="learn-pinyin" id="learn-pinyin"></div><button class="speak-icon-btn" id="learn-speak" aria-label="朗读" title="朗读">🔊</button></div>
+      <div class="learn-board-toolbar" id="learn-board-toolbar" aria-label="讲解画板"></div>
       <div class="learn-word-nav"><button class="btn btn-ghost" id="learn-prev-target">上一个</button><div class="learn-word" id="learn-word"></div><button class="btn btn-primary" id="learn-next-target">下一个</button></div>
       <div class="learn-options" id="learn-options"></div>
       <div class="learn-feedback" id="learn-feedback"></div>
@@ -2404,10 +2416,10 @@ function fillHanziGrid(grid,ch,data,layers,showFallback){
   }
 }
 function createLearningTargetState(){
-  return{initialized:false,ready:false,stage:'intro',stageDone:false,doneStages:new Set(),targetData:null,recognition:null,component:null,selectedParts:new Set(),strokeIndex:0,strokeOptions:null,animating:false,celebrating:false,completed:false};
+  return{initialized:false,ready:false,stage:'intro',stageDone:false,doneStages:new Set(),targetData:null,recognition:null,component:null,selectedParts:new Set(),strokeIndex:0,strokeOptions:null,animating:false,celebrating:false,completed:false,annotations:{}};
 }
 const LEARN_STROKE_INTERVAL=850;
-let Learn={groupId:null,targets:[],targetStates:[],index:0,token:0,dataMap:{},timers:[]};
+let Learn={groupId:null,targets:[],targetStates:[],index:0,token:0,dataMap:{},timers:[],drawing:{enabled:false,tool:'pen'}};
 function currentLearnState(){return Learn.targetStates[Learn.index]||null;}
 function clearLearnTimers(){
   (Learn.timers||[]).forEach(timer=>clearTimeout(timer));Learn.timers=[];
@@ -2419,13 +2431,13 @@ function currentLearnTarget(){return Learn.targets[Learn.index]||null;}
 function resetLearningShell(){
   const shell=document.getElementById('learning-shell');
   if(document.getElementById('learn-stage'))return;
-  shell.innerHTML='<div class="flow-head"><span class="flow-step" id="learn-stage"></span><div class="flow-dots" id="learn-dots"></div></div><div class="pronunciation-row"><div class="learn-pinyin" id="learn-pinyin"></div><button class="speak-icon-btn" id="learn-speak" aria-label="朗读" title="朗读">🔊</button></div><div class="learn-word-nav"><button class="btn btn-ghost" id="learn-prev-target">上一个</button><div class="learn-word" id="learn-word"></div><button class="btn btn-primary" id="learn-next-target">下一个</button></div><div class="learn-options" id="learn-options"></div><div class="learn-feedback" id="learn-feedback"></div><div class="learn-controls" id="learn-controls"></div><div class="learn-success-celebration" id="learn-success" role="status" aria-live="polite" aria-hidden="true"></div>';
+  shell.innerHTML='<div class="flow-head"><span class="flow-step" id="learn-stage"></span><div class="flow-dots" id="learn-dots"></div></div><div class="pronunciation-row"><div class="learn-pinyin" id="learn-pinyin"></div><button class="speak-icon-btn" id="learn-speak" aria-label="朗读" title="朗读">🔊</button></div><div class="learn-board-toolbar" id="learn-board-toolbar" aria-label="讲解画板"></div><div class="learn-word-nav"><button class="btn btn-ghost" id="learn-prev-target">上一个</button><div class="learn-word" id="learn-word"></div><button class="btn btn-primary" id="learn-next-target">下一个</button></div><div class="learn-options" id="learn-options"></div><div class="learn-feedback" id="learn-feedback"></div><div class="learn-controls" id="learn-controls"></div><div class="learn-success-celebration" id="learn-success" role="status" aria-live="polite" aria-hidden="true"></div>';
 }
 function startLearning(gid){
   const group=store.groups.find(item=>item.id===gid);if(!group)return;
   resetLearningShell();
   clearLearnTimers();const targets=HanziLearning.buildLearningTargets(group);
-  Learn={groupId:gid,targets,targetStates:targets.map(createLearningTargetState),index:0,token:Learn.token+1,dataMap:{},timers:[]};
+  Learn={groupId:gid,targets,targetStates:targets.map(createLearningTargetState),index:0,token:Learn.token+1,dataMap:{},timers:[],drawing:{enabled:false,tool:'pen'}};
   document.getElementById('study-group-name').textContent=group.name;showPage('study');
   if(!Learn.targets.length){renderLearningEmpty('本组没有重点字','请先在字词管理中设置单字或词语的重点字。');return;}
   prepareLearnTarget();
@@ -2489,6 +2501,75 @@ function fillComponentGrid(grid,state){
     svg.appendChild(svgElement('path',{d:layer.data.strokes[index],fill:layer.color,transform:HW_TF}));
   }));
 }
+function learningAnnotationPoint(event,canvas){
+  const rect=canvas.getBoundingClientRect();
+  return{x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};
+}
+function learningPointSegmentDistance(point,start,end){
+  const dx=end.x-start.x;const dy=end.y-start.y;
+  if(!dx&&!dy)return Math.hypot(point.x-start.x,point.y-start.y);
+  const amount=Math.max(0,Math.min(1,((point.x-start.x)*dx+(point.y-start.y)*dy)/(dx*dx+dy*dy)));
+  return Math.hypot(point.x-(start.x+amount*dx),point.y-(start.y+amount*dy));
+}
+function learningAnnotationHit(stroke,point,radius=.055){
+  const points=stroke&&stroke.points||[];if(!points.length)return false;
+  if(points.length===1)return Math.hypot(point.x-points[0].x,point.y-points[0].y)<=radius;
+  for(let index=1;index<points.length;index+=1)if(learningPointSegmentDistance(point,points[index-1],points[index])<=radius)return true;
+  return false;
+}
+function drawLearningAnnotations(canvas,strokes){
+  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.lineCap='round';ctx.lineJoin='round';
+  (strokes||[]).forEach(stroke=>{
+    if(!stroke.points||!stroke.points.length)return;
+    ctx.beginPath();ctx.strokeStyle=stroke.color||'#16a34a';ctx.fillStyle=stroke.color||'#16a34a';ctx.lineWidth=Math.max(6,canvas.width*(stroke.width||.025));
+    const first=stroke.points[0];ctx.moveTo(first.x*canvas.width,first.y*canvas.height);
+    stroke.points.slice(1).forEach(point=>ctx.lineTo(point.x*canvas.width,point.y*canvas.height));
+    if(stroke.points.length===1){ctx.arc(first.x*canvas.width,first.y*canvas.height,ctx.lineWidth/2,0,Math.PI*2);ctx.fill();}else ctx.stroke();
+  });
+}
+function eraseLearningAnnotation(state,charIndex,point){
+  const strokes=state.annotations[charIndex]||[];const remaining=strokes.filter(stroke=>!learningAnnotationHit(stroke,point));
+  if(remaining.length===strokes.length)return false;state.annotations[charIndex]=remaining;return true;
+}
+function attachLearningAnnotationCanvas(grid,charIndex,state){
+  const canvas=document.createElement('canvas');canvas.className='learn-annotation-canvas';canvas.width=1024;canvas.height=1024;canvas.dataset.charIndex=String(charIndex);canvas.setAttribute('aria-hidden','true');
+  canvas.classList.toggle('active',Learn.drawing.enabled);canvas.classList.toggle('eraser',Learn.drawing.tool==='eraser');grid.appendChild(canvas);
+  drawLearningAnnotations(canvas,state.annotations[charIndex]);
+  let drawing=false;let stroke=null;
+  const applyPoint=event=>{
+    const point=learningAnnotationPoint(event,canvas);
+    if(Learn.drawing.tool==='eraser'){
+      if(eraseLearningAnnotation(state,charIndex,point))drawLearningAnnotations(canvas,state.annotations[charIndex]);
+      return;
+    }
+    if(!stroke)return;const previous=stroke.points[stroke.points.length-1];
+    if(previous&&Math.hypot(point.x-previous.x,point.y-previous.y)<.004)return;
+    stroke.points.push(point);drawLearningAnnotations(canvas,state.annotations[charIndex]);
+  };
+  canvas.addEventListener('pointerdown',event=>{
+    if(!Learn.drawing.enabled)return;event.preventDefault();drawing=true;canvas.setPointerCapture&&canvas.setPointerCapture(event.pointerId);
+    const point=learningAnnotationPoint(event,canvas);
+    if(Learn.drawing.tool==='eraser'){eraseLearningAnnotation(state,charIndex,point);drawLearningAnnotations(canvas,state.annotations[charIndex]);return;}
+    stroke={color:'#16a34a',width:.025,points:[point]};(state.annotations[charIndex]||(state.annotations[charIndex]=[])).push(stroke);drawLearningAnnotations(canvas,state.annotations[charIndex]);
+  });
+  canvas.addEventListener('pointermove',event=>{if(!drawing||!Learn.drawing.enabled)return;event.preventDefault();applyPoint(event);});
+  const finish=event=>{if(!drawing)return;drawing=false;stroke=null;if(event&&canvas.hasPointerCapture&&canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);renderLearningBoardToolbar();};
+  canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);
+}
+function learningBoardHasMarks(state){return!!(state&&Object.values(state.annotations||{}).some(strokes=>strokes&&strokes.length));}
+function syncLearningAnnotationCanvases(){
+  document.querySelectorAll('.learn-annotation-canvas').forEach(canvas=>{canvas.classList.toggle('active',Learn.drawing.enabled);canvas.classList.toggle('eraser',Learn.drawing.tool==='eraser');});
+}
+function toggleLearningBoard(){Learn.drawing.enabled=!Learn.drawing.enabled;renderLearningBoardToolbar();syncLearningAnnotationCanvases();}
+function setLearningBoardTool(tool){if(tool!=='pen'&&tool!=='eraser')return;Learn.drawing.tool=tool;renderLearningBoardToolbar();syncLearningAnnotationCanvases();}
+function clearLearningBoard(){
+  const state=currentLearnState();if(!state)return;state.annotations={};document.querySelectorAll('.learn-annotation-canvas').forEach(canvas=>drawLearningAnnotations(canvas,[]));renderLearningBoardToolbar();
+}
+function renderLearningBoardToolbar(){
+  const toolbar=document.getElementById('learn-board-toolbar');const state=currentLearnState();if(!toolbar||!state)return;
+  const enabled=Learn.drawing.enabled;const hasMarks=learningBoardHasMarks(state);
+  toolbar.innerHTML=`<button class="learn-board-btn${enabled?' board-active':''}" type="button" aria-pressed="${enabled}" title="开启或关闭讲解画板" onclick="toggleLearningBoard()">画板</button><button class="learn-board-btn${enabled&&Learn.drawing.tool==='pen'?' tool-active':''}" type="button" ${enabled?'':'disabled'} title="在字上标记" onclick="setLearningBoardTool('pen')">画笔</button><button class="learn-board-btn eraser${enabled&&Learn.drawing.tool==='eraser'?' tool-active':''}" type="button" ${enabled?'':'disabled'} title="删除整条标记" onclick="setLearningBoardTool('eraser')">橡皮</button><button class="learn-board-btn" type="button" ${hasMarks?'':'disabled'} title="清除当前字词的全部标记" onclick="clearLearningBoard()">清除</button>`;
+}
 function renderLearningWord(){
   const target=currentLearnTarget();const state=currentLearnState();if(!target||!state)return;
   const context=learningContext(target);const word=document.getElementById('learn-word');word.innerHTML='';configureHanziWordRow(word,context.chars.length);
@@ -2508,7 +2589,7 @@ function renderLearningWord(){
     }else{
       fillHanziGrid(grid,ch,data,data?redBlueLayers(ch,data):[],true);
     }
-    unit.appendChild(grid);word.appendChild(unit);
+    attachLearningAnnotationCanvas(grid,index,state);unit.appendChild(grid);word.appendChild(unit);
   });
 }
 function learningStageName(state){
@@ -2527,7 +2608,7 @@ function previousLearningStage(state){
 }
 function renderLearning(){
   resetLearningShell();const target=currentLearnTarget();const state=currentLearnState();if(!target||!state)return;
-  renderLearningHeader();renderLearningPinyin();renderLearningWord();
+  renderLearningHeader();renderLearningPinyin();renderLearningBoardToolbar();renderLearningWord();
   const options=document.getElementById('learn-options');options.className='learn-options';options.innerHTML='';
   document.getElementById('learn-feedback').textContent=state.completed?'正确':state.ready?'':'正在准备…';
   document.getElementById('learn-controls').innerHTML='';
