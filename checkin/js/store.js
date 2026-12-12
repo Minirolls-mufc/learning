@@ -20,6 +20,7 @@
           if (!/^\d{4}-\d{2}-\d{2}$/.test(r.period) || typeof r.templateId !== 'string' || typeof r.title !== 'string' || !['todo', 'done'].includes(r.status)) throw new Error('任务记录不正确');
           if (r.status === 'done' && (!/^\d{4}-\d{2}-\d{2}$/.test(r.completedDate) || !Number.isFinite(r.duration) || r.duration <= 0 || r.duration > 1440)) throw new Error('打卡耗时不正确');
         }
+        if (r.iconId != null && (typeof r.iconId !== 'string' || r.iconId.length > 80)) throw new Error('图标格式不正确');
         if (r.note != null && (typeof r.note !== 'string' || r.note.length > 2000)) throw new Error('备注格式不正确');
       }
     }

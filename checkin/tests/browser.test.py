@@ -30,6 +30,9 @@ def connect(page):
     expect(page.locator('#modal')).not_to_be_visible()
 def sync(page):
     assert page.evaluate('CheckinSync.run()') is True
+def choose(page,id,value):
+    page.locator('#'+id+'-trigger').click()
+    page.locator('.choice-menu [data-value="'+value+'"]').click()
 def open_add(page):page.get_by_role('button',name='添加任务',exact=True).click()
 def add_one(page,task):
     open_add(page);page.locator(f'#modal input[value="{task}"]').check()
@@ -54,6 +57,11 @@ with sync_playwright() as p:
     assert decoded['items']==[]
     assert [c['name'] for c in decoded['categories']]==['英文数学','中文数学','语文','英文','运动']
     passed('新 Bin 占位被初始化为五分类和任务库，不上传示例打卡记录')
+    a.evaluate("navigate('manage');openTemplate('math')")
+    a.locator('#template-icon-preview').click()
+    a.get_by_role('button',name='几何拼板图标',exact=True).click()
+    a.get_by_role('button',name='保存任务',exact=True).click()
+    sync(a);a.evaluate("navigate('home')")
     open_add(a)
     assert a.locator('.picker-column').count()==5
     a.locator('#modal input[value="math-en-practice"]').check()
@@ -76,6 +84,9 @@ with sync_playwright() as p:
     b.goto(URL);connect(b)
     expect(b.locator('.task-card')).to_have_count(2)
     expect(b.locator('.task-card.done')).to_contain_text('12.5 分钟')
+    assert b.evaluate("state.templates.find(t=>t.id==='math').iconId")=='tangram'
+    assert b.evaluate("state.items.find(t=>t.templateId==='math').iconId")=='tangram'
+    passed('模板图标选择和任务图标快照通过压缩云端同步到第二设备')
     b.get_by_role('button',name='编辑数学口算备注',exact=True).click()
     b.locator('#task-note').fill('另一台设备改成 30 题')
     b.get_by_role('button',name='保存备注',exact=True).click()
@@ -122,9 +133,9 @@ with sync_playwright() as p:
     a.reload()
     a.locator('.nav').get_by_role('button',name='查看记录',exact=True).click()
     a.get_by_role('tab',name='耗时趋势',exact=True).click()
-    a.locator('#trend-category').select_option('math-en')
-    a.locator('#trend-task').select_option('math-en-practice')
-    expect(a.locator('#trend-task option:checked')).to_have_text('英文数学练习（已删除）')
+    choose(a,'trend-category','math-en')
+    choose(a,'trend-task','math-en-practice')
+    expect(a.locator('#trend-task-trigger .choice-value')).to_have_text('英文数学练习（已删除）')
     expect(a.locator('.metric.featured')).to_contain_text('12.5')
     passed('任务删除可取消；删除后保留打卡和趋势，刷新及旧设备同步不会恢复模板')
     a.locator('.nav').get_by_role('button',name='管理任务',exact=True).click()
@@ -152,8 +163,8 @@ with sync_playwright() as p:
     a.get_by_role('tab',name='打卡日历',exact=True).click()
     expect(a.locator('.day-detail')).to_contain_text('英文数学练习')
     a.get_by_role('tab',name='耗时趋势',exact=True).click()
-    a.locator('#trend-category').select_option('math-en')
-    a.locator('#trend-task').select_option('math-en-practice')
+    choose(a,'trend-category','math-en')
+    choose(a,'trend-task','math-en-practice')
     expect(a.locator('.metric.featured')).to_contain_text('12.5')
     passed('分类删除后，原分类历史统计及星星日历继续可查看')
     a.locator('.nav').get_by_role('button',name='管理任务',exact=True).click()

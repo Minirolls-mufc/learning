@@ -43,3 +43,18 @@ test('invalid and duplicate records are rejected before merge',()=>{
  assert.throws(()=>Store.normalize({...base(),items:[{...item('a',1),status:'done',duration:0,completedDate:'2026-12-12'}]}));
  assert.throws(()=>Store.normalize({...base(),items:[item('a',1),item('a',2)]}));
 });
+
+const Icons=require('../js/task-icons.js');
+test('legacy titles receive distinct recommendations and manual choices take priority',()=>{
+ assert.equal(Icons.resolve({title:'口算',category:'math-zh'}),'abacus');
+ assert.equal(Icons.resolve({name:'写字课',category:'chinese'}),'handwriting');
+ assert.equal(Icons.resolve({name:'课文朗读',category:'chinese'}),'microphone');
+ assert.equal(Icons.resolve({name:'口算',category:'math-zh',iconId:'trophy'}),'trophy');
+ assert.equal(Icons.resolve({name:'口算',iconId:'future-icon'}),'abacus');
+});
+test('icon selections survive cloud merge and export while old backups still load',()=>{
+ const a=base(),b=base();a.templates[0]={...a.templates[0],iconId:'tangram',_updatedAt:20,_actor:'A'};
+ b.items=[{...item('a',30,'B'),iconId:'notebook'}];const result=Store.pack(Store.merge(a,b));
+ assert.equal(result.templates[0].iconId,'tangram');assert.equal(result.items[0].iconId,'notebook');
+ assert.doesNotThrow(()=>Store.normalize(base()));assert.throws(()=>Store.normalize({...base(),templates:[{...base().templates[0],iconId:{}}]}));
+});
