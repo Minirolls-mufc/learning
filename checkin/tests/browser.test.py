@@ -1,6 +1,7 @@
 """Production app checks with mocked JSONBin; never touches real cloud data."""
 from pathlib import Path
 import json, os
+from datetime import datetime,timezone
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -34,9 +35,14 @@ def choose(page,id,value):
     page.locator('#'+id+'-trigger').click()
     page.locator('.choice-menu [data-value="'+value+'"]').click()
 def open_add(page):page.get_by_role('button',name='添加任务',exact=True).click()
-def add_one(page,task):
+def add_one(page,task,note=None):
     open_add(page);page.locator(f'#modal input[value="{task}"]').check()
+    if note is not None:page.locator('#note-'+task).fill(note)
     page.locator('#add-submit').click()
+def complete_item(page,id,minutes):
+    page.locator('[data-task-id="'+id+'"] .task-hit').click()
+    page.locator('#duration').fill(str(minutes))
+    page.get_by_role('button',name='确认完成',exact=True).click()
 
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=CHROME,headless=True)
@@ -284,6 +290,81 @@ with sync_playwright() as p:
     passed('模板删除和刷新后仍保留最后名称与图标，云端删除标记及备份保留关联信息')
     assert not errors,errors
     linked_a_ctx.close();linked_b_ctx.close()
+    # Repeat one template within a weekend and a weekday, across independent devices.
+    cloud={'app':'romeo-checkin','schemaVersion':1,'initialized':False}
+    repeat_a_ctx=browser.new_context(viewport={'width':1194,'height':834},service_workers='block')
+    repeat_b_ctx=browser.new_context(viewport={'width':1024,'height':768},service_workers='block')
+    for ctx in [repeat_a_ctx,repeat_b_ctx]:ctx.route('https://api.jsonbin.io/v3/b/**',api)
+    repeat_a=repeat_a_ctx.new_page();repeat_b=repeat_b_ctx.new_page()
+    for page in [repeat_a,repeat_b]:
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.clock.install(time=datetime(2026,12,11,10,tzinfo=timezone.utc))
+        page.goto(URL)
+    connect(repeat_a)
+    add_one(repeat_a,'math','周五：第 1 页')
+    friday=repeat_a.evaluate('state.items.at(-1).id');complete_item(repeat_a,friday,8)
+    open_add(repeat_a)
+    expect(repeat_a.locator('#modal input[value="math"]')).to_be_enabled()
+    repeat_a.locator('#add-search').fill('数学口算')
+    repeat_a.locator('#modal input[value="math"]').check();repeat_a.locator('#note-math').fill('周六：第 2 页')
+    repeat_a.locator('#add-submit').click()
+    saturday=repeat_a.evaluate('state.items.at(-1).id')
+    add_one(repeat_a,'math','周日：第 3 页')
+    sunday=repeat_a.evaluate('state.items.at(-1).id')
+    assert len({friday,saturday,sunday})==3
+    assert repeat_a.evaluate("periodItems().length")==3
+    assert repeat_a.evaluate("new Set(periodItems().map(x=>x.templateId)).size")==1
+    sync(repeat_a);connect(repeat_b)
+    for page in [repeat_a,repeat_b]:
+        page.clock.set_system_time(datetime(2026,12,12,10,tzinfo=timezone.utc));page.evaluate("navigate('home')")
+        expect(page.locator('.task-card')).to_have_count(3)
+    complete_item(repeat_a,saturday,12)
+    repeat_b.locator('[data-task-id="'+sunday+'"]').get_by_role('button',name='编辑数学口算备注',exact=True).click()
+    repeat_b.locator('#task-note').fill('周日：第 3 页，加练 5 题');repeat_b.get_by_role('button',name='保存备注',exact=True).click()
+    sync(repeat_a);sync(repeat_b);sync(repeat_a)
+    for page in [repeat_a,repeat_b]:
+        page.clock.set_system_time(datetime(2026,12,13,10,tzinfo=timezone.utc));page.evaluate("navigate('home')")
+    complete_item(repeat_a,sunday,16);sync(repeat_a);sync(repeat_b)
+    for page in [repeat_a,repeat_b]:
+        assert page.evaluate("statsFor('math').currentAvg")==12
+        assert page.evaluate("statsFor('math').current.length")==3
+        assert page.evaluate("state.items.filter(x=>x.status==='done').map(x=>x.completedDate).sort()")==['2026-12-11','2026-12-12','2026-12-13']
+        assert page.evaluate("state.items.find(x=>x.id==='"+sunday+"').note")=='周日：第 3 页，加练 5 题'
+    repeat_a.evaluate("navigate('records','calendar')")
+    for day in [11,12,13]:
+        expect(repeat_a.get_by_role('button',name=f'12月{day}日，已完成1项任务',exact=True)).to_be_visible()
+    passed('周末同一任务可重复添加，搜索也可选；五六日分别打卡、备注独立，平均用时按三次统计')
+    for page in [repeat_a,repeat_b]:
+        page.clock.set_system_time(datetime(2026,12,14,10,tzinfo=timezone.utc));page.evaluate("navigate('home')")
+    add_one(repeat_a,'math','周一：上午练习')
+    morning=repeat_a.evaluate('state.items.at(-1).id')
+    add_one(repeat_b,'math','周一：晚上练习')
+    evening=repeat_b.evaluate('state.items.at(-1).id')
+    assert morning!=evening
+    sync(repeat_a);sync(repeat_b);sync(repeat_a)
+    assert repeat_a.evaluate('periodItems().length')==2
+    complete_item(repeat_a,morning,6);complete_item(repeat_b,evening,14)
+    sync(repeat_a);sync(repeat_b);sync(repeat_a)
+    for page in [repeat_a,repeat_b]:
+        assert page.evaluate("statsFor('math').currentAvg")==10
+        assert page.evaluate("statsFor('math').previousAvg")==12
+        assert page.evaluate("completedOn(today()).length")==2
+        assert page.evaluate('state.items.length')==5
+        assert page.evaluate('new Set(state.items.map(x=>x.id)).size')==5
+    add_one(repeat_a,'math','只移除这一项')
+    removed=repeat_a.evaluate('state.items.at(-1).id')
+    repeat_a.locator('[data-task-id="'+removed+'"]').get_by_role('button',name='编辑数学口算备注',exact=True).click()
+    repeat_a.get_by_role('button',name='从清单移除',exact=True).click();sync(repeat_a);sync(repeat_b)
+    assert repeat_b.evaluate('state.items.length')==5
+    assert not repeat_b.evaluate("state.items.some(x=>x.id==='"+removed+"')")
+    repeat_a.reload();assert repeat_a.evaluate('state.items.length')==5
+    repeat_a.evaluate("navigate('records','calendar');selectDate('2026-12-14')")
+    expect(repeat_a.locator('.record-item')).to_have_count(2)
+    expect(repeat_a.locator('.day-detail')).to_contain_text('周一：上午练习')
+    expect(repeat_a.locator('.day-detail')).to_contain_text('周一：晚上练习')
+    passed('同一天重复任务可由两台设备独立添加和完成；统计两次，移除一条不影响其他同名任务，刷新保留')
+    assert not errors,errors
+    repeat_a_ctx.close();repeat_b_ctx.close()
     offline_ctx=browser.new_context(viewport={'width':1100,'height':850})
     offline=offline_ctx.new_page();offline.goto(URL)
     offline.wait_for_function('navigator.serviceWorker.controller!==null')
