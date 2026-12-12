@@ -21,7 +21,7 @@ with sync_playwright() as p:
     ctx.route('https://api.jsonbin.io/**',lambda r:r.abort())
     page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(URL)
     # Model old records with no icon IDs; new code must render them without a migration.
-    page.evaluate("""() => {state.items=state.templates.map((t,i)=>({id:'qa-'+i,templateId:t.id,period:periodFor(today()),title:t.name,category:t.category,categoryName:category(t.category).name,icon:t.icon,note:i%2?'完成第 12 至 18 页，认真检查每道题':'这次练习 20 分钟',status:i<2?'done':'todo',duration:i<2?12:null,completedDate:i<2?today():null}));persist();render()}""")
+    page.evaluate("""() => {state.items=state.templates.map((t,i)=>({id:'qa-'+i,templateId:t.id,period:periodFor(today()),title:t.name,category:t.category,categoryName:category(t.category).name,icon:t.icon,note:i%2?'完成第 12 至 18 页，认真检查每道题':'这次练习 20 分钟',status:i<2?'done':'todo',duration:i<2?12:null,completedDate:i===0?addDays(today(),-1):i===1?today():null}));persist();render()}""")
     for width,height in [(1360,900),(1194,834),(1024,768),(834,1194),(917,854),(390,844),(360,780),(844,390)]:
         page.set_viewport_size({'width':width,'height':height});page.evaluate("navigate('home')");fit(page)
         profile=page.locator('.profile-button' if width>680 else '.avatar-button')
@@ -35,7 +35,22 @@ with sync_playwright() as p:
         assert row.bounding_box()['height']<=72
         name=row.locator('.task-title').bounding_box();note=row.locator('.task-note').bounding_box()
         assert abs(name['y']+name['height']/2-note['y']-note['height']/2)<5
+        geometry=page.evaluate('''() => [...document.querySelectorAll('.task-card')].map(row=>{
+            const box=row.getBoundingClientRect(),name=row.querySelector('.task-title').getBoundingClientRect(),note=row.querySelector('.task-note').getBoundingClientRect();
+            return {x:box.x,width:box.width,height:box.height,nameX:name.x,noteX:note.x,noteY:note.y-box.y,noteHeight:note.height};
+        })''')
+        for field in ['x','width','height','nameX','noteX','noteY','noteHeight']:
+            values=[g[field] for g in geometry];assert max(values)-min(values)<1,(width,field,geometry)
+        home_width=geometry[0]['width'];home_x=geometry[0]['x']
         page.evaluate("navigate('manage')");fit(page)
+        assert abs(page.locator('.manager-heading').bounding_box()['width']-home_width)<1
+        groups=page.locator('.template-group').all()
+        for group in groups:
+            box=group.bounding_box();assert abs(box['width']-home_width)<1 and abs(box['x']-home_x)<1,(width,home_width,box)
+        actions=page.evaluate("[...document.querySelectorAll('.template-actions')].map(e=>({x:e.getBoundingClientRect().x,width:e.getBoundingClientRect().width}))")
+        assert max(x['x'] for x in actions)-min(x['x'] for x in actions)<1
+        assert max(x['width'] for x in actions)-min(x['width'] for x in actions)<1
+
         page.locator('.manage-scroll').hover();page.mouse.wheel(0,550);page.wait_for_timeout(70);fit(page)
         assert page.evaluate("document.querySelector('.manage-scroll').scrollTop>0")
         page.evaluate("navigate('records','calendar')");fit(page)
@@ -54,8 +69,18 @@ with sync_playwright() as p:
         if width in [1360,1194,390]:
             page.evaluate("navigate('home')");screenshot(page,f'首页_{width}x{height}.png')
             page.evaluate("navigate('records','calendar')");screenshot(page,f'日历_{width}x{height}.png')
-    passed('8 种屏幕尺寸下页面不滚动，导航账号固定，任务和管理列表独立滚动，紧凑行备注同行')
-    page.set_viewport_size({'width':1024,'height':768});page.evaluate("navigate('manage');openTemplate('read')")
+    passed('8 种尺寸下页面不滚动；待办/完成等宽等高且备注不移位，管理列表与首页等宽，操作列对齐')
+    page.set_viewport_size({'width':1024,'height':768});page.evaluate("navigate('home')")
+    pending=page.locator('.task-card:not(.done)').first
+    task_id=pending.get_attribute('data-task-id');note_x=pending.locator('.task-note').bounding_box()['x'];row_width=pending.bounding_box()['width']
+    pending.locator('.task-hit').click();page.locator('#duration').fill('7')
+    page.get_by_role('button',name='确认完成',exact=True).click()
+    completed=page.locator('[data-task-id="'+task_id+'"]')
+    assert 'done' in completed.get_attribute('class')
+    assert abs(completed.locator('.task-note').bounding_box()['x']-note_x)<1
+    assert abs(completed.bounding_box()['width']-row_width)<1
+    passed('实际完成任务后，备注列和行宽保持不变；较早完成的只读任务同样对齐')
+    page.evaluate("navigate('manage');openTemplate('read')")
     assert page.locator('select').count()==0
     trigger=page.locator('#template-category-trigger')
     trigger.focus();page.keyboard.press('ArrowDown');page.keyboard.press('Home');page.keyboard.press('Enter')
@@ -94,12 +119,17 @@ with sync_playwright() as p:
     footer=page.locator('#modal .modal-foot').bounding_box();assert footer['y']+footer['height']<=844
     screenshot(page,'手机图标库.png');page.get_by_role('button',name='关闭弹窗',exact=True).click()
     passed('手机弹窗内选项使用页面面板，密钥类型可切换，图标库滚动时保存入口仍可见')
+    page.evaluate("state.items=state.items.slice(0,4);persist();navigate('home')")
+    for width,height in [(1194,834),(390,844)]:
+        page.set_viewport_size({'width':width,'height':height});page.evaluate("navigate('home')")
+        screenshot(page,f'对齐_首页_{width}.png')
+        page.evaluate("navigate('manage')");screenshot(page,f'对齐_任务管理_{width}.png')
     assert not errors,errors
     offline_ctx=browser.new_context(viewport={'width':1024,'height':768})
     offline=offline_ctx.new_page();offline.goto(URL)
     offline.wait_for_function('navigator.serviceWorker.controller!==null')
-    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261212-v3')")
-    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261212-v3'")
+    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261212-v4')")
+    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261212-v4'")
     assert offline.evaluate("async()=>Boolean(await caches.match(new URL('assets/task-icons-3d-v2.png',location.href)))")
     offline_ctx.set_offline(True);offline.reload();offline.evaluate("navigate('manage');openTemplate('read')")
     offline.locator('#template-icon-preview').click();expect(offline.locator('.icon-option')).to_have_count(24)
