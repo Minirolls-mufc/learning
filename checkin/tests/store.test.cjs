@@ -58,3 +58,34 @@ test('icon selections survive cloud merge and export while old backups still loa
  assert.equal(result.templates[0].iconId,'tangram');assert.equal(result.items[0].iconId,'notebook');
  assert.doesNotThrow(()=>Store.normalize(base()));assert.throws(()=>Store.normalize({...base(),templates:[{...base().templates[0],iconId:{}}]}));
 });
+
+test('all records use their template ID for current names and icons without changing event data',()=>{
+ const s=base();s.templates[0]={...s.templates[0],name:'口算进阶',iconId:'trophy'};
+ s.items=[item('pending',10),{...item('history',11),status:'done',duration:18,completedDate:'2026-12-05',note:'保留历史备注'}];
+ s.templates.push({id:'different',name:'口算进阶',iconId:'brush',category:'math-en',active:true});
+ const before=JSON.stringify(s.items);
+ for(const record of s.items){const definition=Store.taskDefinition(s,record);assert.equal(definition.name,'口算进阶');assert.equal(Icons.resolve(definition),'trophy');}
+ assert.equal(Icons.resolve(Store.taskDefinition(s,{...item('other',12),templateId:'different'})),'brush');
+ assert.equal(JSON.stringify(s.items),before);
+});
+test('deleted template retains its final definition through merge and backup restore',()=>{
+ const initial=base();initial.templates[0]={...initial.templates[0],name:'口算进阶',iconId:'trophy'};initial.items=[{...item('history',10),status:'done',duration:18,completedDate:'2026-12-05'}];
+ const store=Store.create(initial,{storage:storage(),actor:'A',now:()=>100});const next=store.get();next.templates=[];
+ const deleted=store.save(next),restored=Store.normalize(Store.pack(Store.merge(deleted,initial)));
+ assert.equal(restored.templates.length,0);assert.equal(restored.tombstones.templates.math.snapshot.name,'口算进阶');
+ assert.equal(Store.taskDefinition(restored,restored.items[0]).name,'口算进阶');assert.equal(Icons.resolve(Store.taskDefinition(restored,restored.items[0])),'trophy');
+ assert.equal(restored.items[0].duration,18);
+ restored.templates.push({id:'new-id',name:'口算进阶',iconId:'brush',category:'math-en',active:true});
+ assert.equal(Icons.resolve(Store.taskDefinition(restored,restored.items[0])),'trophy');
+});
+test('template rename merges with another device completing a task',()=>{
+ const a=base(),b=base();a.items=[item('task',10)];b.items=[{...item('task',30,'B'),status:'done',duration:7,completedDate:'2026-12-12',note:'完成时备注'}];
+ a.templates[0]={...a.templates[0],name:'新任务名称',iconId:'brush',_updatedAt:40,_actor:'A'};
+ const merged=Store.merge(a,b);assert.equal(merged.items[0].status,'done');assert.equal(merged.items[0].duration,7);assert.equal(merged.items[0].note,'完成时备注');
+ assert.equal(Store.taskDefinition(merged,merged.items[0]).name,'新任务名称');assert.equal(Icons.resolve(Store.taskDefinition(merged,merged.items[0])),'brush');
+});
+test('legacy backups without template archives fall back to saved record identity',()=>{
+ const s=base();s.templates=[];s.items=[{...item('history',10),iconId:'handwriting'}];s.tombstones.templates.math={_updatedAt:20,_actor:'A'};
+ assert.equal(Store.taskDefinition(s,s.items[0]).name,'数学练习');assert.equal(Icons.resolve(Store.taskDefinition(s,s.items[0])),'handwriting');
+ s.tombstones.templates.math.snapshot={id:'wrong-id',name:'不应该关联',iconId:'trophy'};assert.equal(Store.taskDefinition(s,s.items[0]).name,'数学练习');
+});

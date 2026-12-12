@@ -59,6 +59,15 @@
     }
     return out;
   }
+  // Shared definition by stable ID; record-specific dates, notes and minutes stay separate.
+  function taskDefinition(state, task) {
+    if (!task.templateId) return task;
+    const template = state.templates.find(t => t.id === task.templateId);
+    if (template) return template;
+    const archived = state.tombstones?.templates?.[task.templateId]?.snapshot;
+    if (archived?.id === task.templateId && typeof archived.name === 'string' && archived.name.trim()) return archived;
+    return { id: task.templateId, name: task.title, category: task.category, iconId: task.iconId, icon: task.icon };
+  }
   function create(seed, options = {}) {
     const storage = options.storage || root.localStorage;
     const key = options.key || 'romeo_checkin_v1';
@@ -86,7 +95,11 @@
           const now = tick();
           return { ...r, _updatedAt: now, _actor: actor, _createdAt: before?._createdAt ?? now, _order: before?._order ?? i };
         });
-        for (const [id] of previous) if (!nextIds.has(id)) next.tombstones[type][id] = { _updatedAt: tick(), _actor: actor };
+        for (const [id, before] of previous) if (!nextIds.has(id)) {
+          const tombstone = { _updatedAt: tick(), _actor: actor };
+          if (type === 'templates') tombstone.snapshot = { id, name: before.name, category: before.category, iconId: before.iconId ?? null, icon: before.icon || '' };
+          next.tombstones[type][id] = tombstone;
+        }
       }
       return accept(next);
     }
@@ -98,7 +111,7 @@
     accept(current);
     return { get: () => clone(current), save, replace, actor, key };
   }
-  const api = { create, merge, normalize, pack, validate, compare };
+  const api = { create, merge, normalize, pack, validate, compare, taskDefinition };
   root.CheckinStore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

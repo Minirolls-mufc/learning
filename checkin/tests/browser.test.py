@@ -224,6 +224,66 @@ with sync_playwright() as p:
     passed('云端不是本应用的数据时拒绝覆盖')
     assert not errors,errors
     a_ctx.close();b_ctx.close();bad_ctx.close()
+    # Task definitions are shared by ID; events keep their own actual values.
+    cloud={'app':'romeo-checkin','schemaVersion':1,'initialized':False}
+    linked_a_ctx=browser.new_context(viewport={'width':1360,'height':1000},service_workers='block')
+    linked_b_ctx=browser.new_context(viewport={'width':1024,'height':900},service_workers='block')
+    for ctx in [linked_a_ctx,linked_b_ctx]:ctx.route('https://api.jsonbin.io/v3/b/**',api)
+    linked_a=linked_a_ctx.new_page();linked_b=linked_b_ctx.new_page()
+    for page in [linked_a,linked_b]:page.on('pageerror',lambda e:errors.append(str(e)))
+    linked_a.goto(URL);connect(linked_a);add_one(linked_a,'math')
+    linked_a.evaluate('''() => {
+        const original=state.items.find(x=>x.templateId==='math');original.note='本次做 20 题';
+        state.items.push({...original,id:'history-'+crypto.randomUUID(),period:addDays(periodFor(today()),-7),status:'done',duration:18,completedDate:addDays(today(),-7),note:'保留历史备注'});
+        persist();
+    }''')
+    sync(linked_a);linked_b.goto(URL);connect(linked_b)
+    original_records=linked_a.evaluate('JSON.stringify(state.items)')
+    original_ids=linked_a.evaluate('state.items.map(x=>x.id).sort()')
+    linked_a.evaluate("navigate('manage');openTemplate('math')")
+    linked_a.locator('#template-name').fill('口算进阶')
+    linked_a.locator('#template-icon-preview').click()
+    linked_a.get_by_role('button',name='挑战图标',exact=True).click()
+    linked_a.get_by_role('button',name='保存任务',exact=True).click()
+    assert linked_a.evaluate('JSON.stringify(state.items)')==original_records
+    assert linked_a.evaluate("state.templates.find(t=>t.id==='math').name")=='口算进阶'
+    linked_a.evaluate("navigate('home')")
+    expect(linked_a.get_by_role('button',name='完成口算进阶',exact=True)).to_be_visible()
+    for art in linked_a.locator('.task-card [data-icon-id]').all():expect(art).to_have_attribute('data-icon-id','trophy')
+    sync(linked_a)
+    # The second device may still be completing a task with the old cached name.
+    linked_b.locator('.task-card:not(.done) .task-hit').click()
+    linked_b.locator('#duration').fill('7');linked_b.get_by_role('button',name='确认完成',exact=True).click()
+    sync(linked_b);sync(linked_a)
+    for page in [linked_a,linked_b]:
+        expect(page.locator('.task-card .task-name')).to_have_text(['口算进阶'])
+        for art in page.locator('.task-card [data-icon-id]').all():expect(art).to_have_attribute('data-icon-id','trophy')
+        assert page.evaluate('state.items.map(x=>x.id).sort()')==original_ids
+        assert page.evaluate("state.items.find(x=>x.note==='保留历史备注').duration")==18
+        assert page.evaluate("state.items.find(x=>x.note==='保留历史备注').completedDate===addDays(today(),-7)")
+        assert page.evaluate("state.items.find(x=>x.note==='本次做 20 题').duration")==7
+    linked_a.evaluate("navigate('records','calendar');selectDate(addDays(today(),-7))")
+    expect(linked_a.locator('.day-detail')).to_contain_text('口算进阶')
+    expect(linked_a.locator('.day-detail')).to_contain_text('保留历史备注')
+    expect(linked_a.locator('.day-detail [data-icon-id]')).to_have_attribute('data-icon-id','trophy')
+    linked_a.get_by_role('tab',name='耗时趋势',exact=True).click();choose(linked_a,'trend-task','math')
+    expect(linked_a.locator('.chart-title h2')).to_contain_text('口算进阶')
+    assert linked_a.evaluate("statsFor('math').currentAvg")==7
+    assert linked_a.evaluate("statsFor('math').previousAvg")==18
+    passed('改名和换图标按固定ID同步到待办、历史日历与趋势；双设备打卡合并保留备注、日期和耗时')
+    linked_a.evaluate("navigate('manage')")
+    linked_a.get_by_role('button',name='删除口算进阶任务',exact=True).click()
+    linked_a.get_by_role('button',name='删除任务',exact=True).click();sync(linked_a);sync(linked_b)
+    assert linked_a.evaluate("state.tombstones.templates.math.snapshot.name")=='口算进阶'
+    linked_a.reload()
+    expect(linked_a.locator('.task-card .task-name')).to_have_text(['口算进阶'])
+    for art in linked_a.locator('.task-card [data-icon-id]').all():expect(art).to_have_attribute('data-icon-id','trophy')
+    assert not linked_b.evaluate("state.templates.some(t=>t.id==='math')")
+    restored=linked_a.evaluate('x=>CheckinSync.decode(x)',cloud)
+    assert restored['tombstones']['templates']['math']['snapshot']['iconId']=='trophy'
+    passed('模板删除和刷新后仍保留最后名称与图标，云端删除标记及备份保留关联信息')
+    assert not errors,errors
+    linked_a_ctx.close();linked_b_ctx.close()
     offline_ctx=browser.new_context(viewport={'width':1100,'height':850})
     offline=offline_ctx.new_page();offline.goto(URL)
     offline.wait_for_function('navigator.serviceWorker.controller!==null')

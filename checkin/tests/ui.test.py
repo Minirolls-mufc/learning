@@ -97,7 +97,10 @@ with sync_playwright() as p:
     page.get_by_role('button',name='保存任务',exact=True).click()
     assert page.evaluate("state.templates.find(t=>t.id==='read').iconId")=='brush'
     page.reload();assert page.evaluate("state.templates.find(t=>t.id==='read').iconId")=='brush'
-    # Selected task retains its old snapshot; future additions use the chosen icon.
+    # Historical records follow template metadata; their actual event fields stay unchanged.
+    assert page.evaluate("CheckinStore.taskDefinition(state,state.items.find(x=>x.templateId==='read')).name")=='课外阅读'
+    assert page.evaluate("CheckinIcons.resolve(CheckinStore.taskDefinition(state,state.items.find(x=>x.templateId==='read')))")=='brush'
+    # Future additions keep their stable template relation as well.
     page.evaluate("state.items=state.items.filter(x=>x.templateId!=='read');persist();navigate('home');openAdd()")
     page.locator('#modal input[value="read"]').check();page.locator('#add-submit').click()
     assert page.evaluate("state.items.find(x=>x.templateId==='read').iconId")=='brush'
@@ -105,6 +108,8 @@ with sync_playwright() as p:
     page.evaluate("navigate('manage');openTemplate('read')");page.locator('#template-icon-preview').click()
     page.get_by_role('button',name='使用推荐',exact=True).click();page.get_by_role('button',name='保存任务',exact=True).click()
     assert page.evaluate("state.templates.find(t=>t.id==='read').iconId") is None
+    page.evaluate("navigate('home')")
+    expect(page.locator('.task-card').filter(has=page.get_by_role('button',name='完成课外阅读',exact=True)).locator('[data-icon-id]')).to_have_attribute('data-icon-id','storybook')
     passed('自定义选择支持键盘和 Esc；24款图标可选、可回到推荐，刷新保留，新任务继承模板图标')
     # Check modal choices live in the modal top layer on touch-size screens.
     page.set_viewport_size({'width':390,'height':844});page.evaluate('openSyncSettings()')
@@ -128,8 +133,8 @@ with sync_playwright() as p:
     offline_ctx=browser.new_context(viewport={'width':1024,'height':768})
     offline=offline_ctx.new_page();offline.goto(URL)
     offline.wait_for_function('navigator.serviceWorker.controller!==null')
-    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261212-v4')")
-    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261212-v4'")
+    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261212-v5')")
+    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261212-v5'")
     assert offline.evaluate("async()=>Boolean(await caches.match(new URL('assets/task-icons-3d-v2.png',location.href)))")
     offline_ctx.set_offline(True);offline.reload();offline.evaluate("navigate('manage');openTemplate('read')")
     offline.locator('#template-icon-preview').click();expect(offline.locator('.icon-option')).to_have_count(24)
