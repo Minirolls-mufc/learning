@@ -133,9 +133,10 @@ with sync_playwright() as p:
     offline_ctx=browser.new_context(viewport={'width':1024,'height':768})
     offline=offline_ctx.new_page();offline.goto(URL)
     offline.wait_for_function('navigator.serviceWorker.controller!==null')
-    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261212-v5')")
-    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261212-v5'")
-    assert offline.evaluate("async()=>Boolean(await caches.match(new URL('assets/task-icons-3d-v2.png',location.href)))")
+    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261212-v6')")
+    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261212-v6'")
+    offline.wait_for_function("async()=>Boolean(await caches.match(new URL('assets/optimized/task-icons-3d-v2.94b60a591a17.webp',location.href)))")
+    assert offline.evaluate("async()=>Boolean(await caches.match(new URL('assets/optimized/task-icons-3d-v2.94b60a591a17.webp',location.href)))")
     offline_ctx.set_offline(True);offline.reload();offline.evaluate("navigate('manage');openTemplate('read')")
     offline.locator('#template-icon-preview').click();expect(offline.locator('.icon-option')).to_have_count(24)
     assert offline.locator('select').count()==0

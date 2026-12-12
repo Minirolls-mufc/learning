@@ -10,7 +10,7 @@
 - `js/app.js`：五分类任务、备注、耗时打卡、星星日历、趋势和备份。
 - `js/store.js`：独立本机存储、记录时间戳、跨设备合并及删除标记。
 - `js/sync.js`：仅连接本应用的私有 JSONBin，密钥保存在设备上。
-- `assets/`：本项目制作的 3D 图集、人物及主屏幕图标。
+- `assets/optimized/`：内容哈希命名的高分屏无损 WebP；`assets/` 保留 3D 原图及主屏幕图标。
 - `manifest.webmanifest`、`sw.js`：主屏幕独立窗口、静态资源离线缓存。
 - `tests/`：数据模型及模拟云端浏览器检查。
 
@@ -38,6 +38,12 @@ Bin ID 为 `6b1cff439ae09061bba958e1`。首次在设备上打开后，点击 Rom
 
 管理任务中，分类标题和任务行右侧均有删除入口，确认后才生效。删除分类会同时删除其下所有任务模板（含停用任务），弹窗显示数量。已添加的任务、打卡、日历及耗时趋势保留，继续显示删除时的名称和图标；被删除模板的历史趋势标注“已删除”。跨设备通过删除标记同步，旧设备不会重新带回未修改的旧模板。最后一个分类也可删除，页面引导重新创建。
 
+## 图片加载
+
+四张主图从 7,013,946 字节降至 889,430 字节，减少 87.32%。沿用原图，按最大显示尺寸保留至少3倍像素；透明背景保留，WebP 解码像素与高DPI缩放后的源图一致。导航图集只打包实际使用的4个原图标；24款任务图标全部保留。原始 PNG 可作后续导出与对照，不在页面请求。
+
+导航和任务图集预加载，装饰人物使用异步解码及延迟加载。Service Worker 分开缓存代码和图片：代码按版本刷新，内容哈希命名的图片使用独立稳定缓存，代码更新时不重新下载已有图片。代码先就绪，图片后台缓存；图片暂时失败不阻止代码安装，恢复网络后可补齐，失败的 HTTP 响应会重新请求。
+
 ## 主屏幕
 
 Safari 打开网站 → 分享 → 添加到主屏幕。`apple-touch-icon.png` 为 180px PNG，manifest 另含 192px、512px 图标。图标使用内置 imagegen 原创生成，并按尺寸导出；素材不含文字，系统可自行应用圆角。
@@ -48,8 +54,9 @@ Safari 打开网站 → 分享 → 添加到主屏幕。`apple-touch-icon.png` �
 node --test checkin/tests/store.test.cjs
 python3 checkin/tests/browser.test.py
 python3 checkin/tests/ui.test.py
+python3 checkin/tests/images.test.py
 ```
 
 浏览器检查使用已安装的 Python Playwright 与 Chromium，并模拟 JSONBin，不访问真实记录。可用 `CHECKIN_ORIGIN`、`ROMEO_CHROMIUM`、`CHECKIN_QA_DIR` 指定本地服务、现有浏览器及过程文件位置。
 
-修改静态资源后应更新 `sw.js` 中的缓存版本名，以便已安装的主屏幕应用获取新版本。
+修改代码后更新 `sw.js` 的 APP_CACHE 和 index.html 的版本标记；IMAGE_CACHE 跨代码版本保留。图片改动时使用新的内容哈希文件名，并更新 CSS、预加载链接和 SW 图片列表。

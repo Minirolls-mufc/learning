@@ -3,8 +3,8 @@
 const icons={home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M9 21v-8h6v8"/>',layers:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 4h1m6 0h1m-8 3h1"/>',plus:'<path d="M12 5v14M5 12h14"/>',check:'<path d="m5 12 4 4L19 6"/>',right:'<path d="m9 5 7 7-7 7"/>',left:'<path d="m15 5-7 7 7 7"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',edit:'<path d="m15 5 4 4M4 20l5-1L21 7a2.8 2.8 0 0 0-4-4L5 15Z"/>',chart:'<path d="M4 3v17h17M7 15l5-5 4 3 5-7"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/>',back:'<path d="M19 12H5m6-6-6 6 6 6"/>'};
 const I=(name)=>`<svg class="icon" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">${icons[name]||icons.info}</svg>`;
 const esc=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const assetSlots={math:0,read:1,english:2,jump:3,outside:4,bag:5,tidy:6,draw:7,piano:8,stack:9,star:10,house:11};
-function asset(name,cls=''){const n=assetSlots[name]??9;return `<span class="asset-icon ${cls}" style="--col:${(n%4)*100/3}%;--row:${Math.floor(n/4)*50}%" aria-hidden="true"></span>`}
+const assetSlots={read:0,stack:1,star:2,house:3};
+function asset(name,cls=''){const n=assetSlots[name]??1;return `<span class="asset-icon ${cls}" style="--col:${n*100/3}%;--row:0%" aria-hidden="true"></span>`}
 function taskDefinition(t){return CheckinStore.taskDefinition(state,t)}
 function taskName(t){return taskDefinition(t).name||t.title||''}
 function taskArt(t,cls=''){return CheckinIcons.art(CheckinIcons.resolve(taskDefinition(t)),cls)}
@@ -41,7 +41,7 @@ function navigate(next,tab){route=next;if(tab)recordTab=tab;closeModal();render(
 function render(){
  PageChoices.close();
  document.querySelectorAll('.nav,.mobile-nav').forEach(el=>{el.innerHTML=navs.map(([r,i,n])=>`<button class="${route===r?'active':''}" ${route===r?'aria-current="page"':''} onclick="navigate('${r}')">${asset({home:'house',manage:'stack',records:'star'}[r],'nav-art')}<span>${n}</span></button>`).join('')});
- document.getElementById('main').innerHTML=`<div class="mobile-brand"><div class="brand"><span class="brand-mark"><span class="asset-icon brand-art" style="--col:66.666667%;--row:100%" aria-hidden="true"></span></span><div><div class="brand-title">每日小任务</div><div class="brand-sub">ROMEO'S LITTLE STEPS</div></div></div><button class="avatar avatar-button" onclick="openSyncSettings()" aria-label="同步与备份" title="同步与备份">R<span class="sync-dot" aria-hidden="true"></span></button></div><div class="fade-in page-content ${route}-page ${route==='records'?recordTab+'-view':''}">${route==='home'?renderHome():route==='manage'?renderManage():renderRecords()}</div>`;
+ document.getElementById('main').innerHTML=`<div class="mobile-brand"><div class="brand"><span class="brand-mark"><span class="asset-icon brand-art" style="--col:66.666667%;--row:0%" aria-hidden="true"></span></span><div><div class="brand-title">每日小任务</div><div class="brand-sub">ROMEO'S LITTLE STEPS</div></div></div><button class="avatar avatar-button" onclick="openSyncSettings()" aria-label="同步与备份" title="同步与备份">R<span class="sync-dot" aria-hidden="true"></span></button></div><div class="fade-in page-content ${route}-page ${route==='records'?recordTab+'-view':''}">${route==='home'?renderHome():route==='manage'?renderManage():renderRecords()}</div>`;
  PageChoices.enhance(document.getElementById('main'));updateSyncBadge();
 }
 function heading(eyebrow,title,subtitle,actions='',cls=''){return `<div class="page-heading ${cls}"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1>${subtitle?`<p class="subtitle">${subtitle}</p>`:''}</div>${actions}</div>`}
@@ -153,7 +153,9 @@ render();updateSyncBadge();
 if(CheckinSync.hasKey())CheckinSync.run();
 if('serviceWorker' in navigator){
  let hadController=Boolean(navigator.serviceWorker.controller),updateReady=false;
- navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController){updateReady=true;toast('新版本已就绪，下次打开即可使用')}hadController=true});
- window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&updateReady&&!modal.open)location.reload()});
+ const warmImages=()=>navigator.serviceWorker.controller?.postMessage({type:'WARM_IMAGES'});
+ window.addEventListener('online',warmImages);
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{warmImages();if(hadController){updateReady=true;toast('新版本已就绪，下次打开即可使用')}hadController=true});
+ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(registration=>(navigator.serviceWorker.controller||registration.active)?.postMessage({type:'WARM_IMAGES'})).catch(()=>{}));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(updateReady&&!modal.open)location.reload();else warmImages()}});
 }

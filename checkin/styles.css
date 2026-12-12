@@ -41,7 +41,7 @@ input:focus,textarea:focus,select:focus{outline-color:#c4b3fa}
 .side-motto{color:#aaa0ba}
 .profile{border-color:#e9e2f2}
 .avatar{background:linear-gradient(145deg,#fbf9ff,#eae0fb);color:#a087c8;font-family:var(--display);font-weight:750;box-shadow:3px 3px 8px #b7a5d437,-3px -3px 8px #fff;font-size:18px}
-.asset-icon{--col:0%;--row:0%;display:inline-block;flex-shrink:0;vertical-align:middle;width:45px;height:45px;background:url('assets/soft-3d-icons.png') var(--col) var(--row)/400% 300% no-repeat;filter:drop-shadow(0 2px 2px #8b76ac17)}
+.asset-icon{--col:0%;--row:0%;display:inline-block;flex-shrink:0;vertical-align:middle;width:45px;height:45px;background:url('assets/optimized/soft-3d-icons.c29b1f7d0339.webp') var(--col) var(--row)/400% 100% no-repeat;filter:drop-shadow(0 2px 2px #8b76ac17)}
 .asset-icon.tiny{width:20px;height:20px}
 .asset-icon.nav-art{width:21px;height:21px}
 .asset-icon.brand-art{width:35px;height:35px}
@@ -187,7 +187,7 @@ dialog::backdrop{background:#9280ab42;backdrop-filter:blur(5px)}
 .metric-value{color:#8e6fb9}
 .metric-label{color:#9584a5}
 /* Approved category artwork, in the original category image boxes. */
-.category-image{--category-x:0%;--category-y:0%;display:inline-block;flex-shrink:0;vertical-align:middle;width:17px;height:17px;background:url('assets/category-icons-3d.png') var(--category-x) var(--category-y)/300% 200% no-repeat}
+.category-image{--category-x:0%;--category-y:0%;display:inline-block;flex-shrink:0;vertical-align:middle;width:17px;height:17px;background:url('assets/optimized/category-icons-3d.c320f0bcd600.webp') var(--category-x) var(--category-y)/300% 200% no-repeat}
 /* Five-column picker is scoped to the add-task dialog; other pages keep their layout. */
 dialog.picker-dialog{width:min(1500px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 40px)}
 .picker-dialog .modal-content{height:min(740px,calc(100dvh - 40px));max-height:calc(100dvh - 40px)}
@@ -292,7 +292,7 @@ body{height:100dvh}
 .task-done-date{font-size:9px}
 .task-side>.text-btn{font-size:10px;padding:3px 5px}
 .soft-divider{margin:16px 1px 10px}
-.task-art{--icon-x:0%;--icon-y:0%;display:inline-block;vertical-align:middle;flex-shrink:0;width:40px;height:40px;background:url('assets/task-icons-3d-v2.png') var(--icon-x) var(--icon-y)/600% 400% no-repeat;filter:drop-shadow(0 2px 2px #8b76ac16)}
+.task-art{--icon-x:0%;--icon-y:0%;display:inline-block;vertical-align:middle;flex-shrink:0;width:40px;height:40px;background:url('assets/optimized/task-icons-3d-v2.94b60a591a17.webp') var(--icon-x) var(--icon-y)/600% 400% no-repeat;filter:drop-shadow(0 2px 2px #8b76ac16)}
 .task-art.tiny{width:23px;height:23px}
 .task-emoji .task-art{width:100%;height:100%}
 .complete-emoji .task-art{width:62px;height:62px}
