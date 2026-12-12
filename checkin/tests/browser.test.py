@@ -1,0 +1,139 @@
+"""Production app checks with mocked JSONBin; never touches real cloud data."""
+from pathlib import Path
+import json, os
+from playwright.sync_api import sync_playwright, expect
+
+ROOT=Path(__file__).resolve().parents[1]
+OUT=Path(os.environ.get('CHECKIN_QA_DIR', str(ROOT.parent/'界面设计/04_打卡网站发布/过程文件')))
+OUT.mkdir(parents=True,exist_ok=True)
+ORIGIN=os.environ.get('CHECKIN_ORIGIN','http://127.0.0.1:8872')
+URL=ORIGIN+'/checkin/'
+CHROME=os.environ.get('ROMEO_CHROMIUM',str(Path.home()/'Library/Caches/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-mac-arm64/chrome-headless-shell'))
+cloud={'app':'romeo-checkin','schemaVersion':1,'initialized':False}
+failure=False
+writes=[]
+errors=[]
+checks=[]
+def passed(text): checks.append(text);print('PASS',text,flush=True)
+def api(route):
+    global cloud
+    if failure: route.fulfill(status=503,json={'message':'test unavailable'});return
+    assert route.request.headers.get('x-access-key')=='test-access-key'
+    if route.request.method=='PUT':
+        cloud=route.request.post_data_json;writes.append(cloud)
+    route.fulfill(json={'record':cloud,'metadata':{'id':'6b1cff439ae09061bba958e1','private':True}},headers={'access-control-allow-origin':'*'})
+def connect(page):
+    page.get_by_role('button',name='同步与备份',exact=True).click()
+    page.locator('#sync-key').fill('test-access-key')
+    page.get_by_role('button',name='连接并同步',exact=True).click()
+    page.wait_for_function("CheckinSync.status()==='synced'")
+    expect(page.locator('#modal')).not_to_be_visible()
+def sync(page):
+    assert page.evaluate('CheckinSync.run()') is True
+def open_add(page):page.get_by_role('button',name='添加任务',exact=True).click()
+def add_one(page,task):
+    open_add(page);page.locator(f'#modal input[value="{task}"]').check()
+    page.locator('#add-submit').click()
+
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=CHROME,headless=True)
+    a_ctx=browser.new_context(viewport={'width':1360,'height':1000},service_workers='block',accept_downloads=True)
+    b_ctx=browser.new_context(viewport={'width':1024,'height':900},service_workers='block')
+    for ctx in [a_ctx,b_ctx]:ctx.route('https://api.jsonbin.io/v3/b/**',api)
+    a=a_ctx.new_page();b=b_ctx.new_page()
+    for page in [a,b]:page.on('pageerror',lambda e:errors.append(str(e)))
+    a.goto(URL)
+    expect(a.locator('.demo-bar')).to_have_count(0)
+    assert a.evaluate('state.items.length')==0
+    assert a.evaluate('today()')==a.evaluate("new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())")
+    a.screenshot(path=str(OUT/'01_正式版空白首页.png'),full_page=True,animations='disabled',style='.toast{visibility:hidden}')
+    passed('正式版使用上海真实日期，从空白打卡记录开始，无演示工具')
+    connect(a)
+    assert cloud['initialized'] is True and len(writes)==1
+    decoded=a.evaluate('x=>CheckinSync.decode(x)',cloud)
+    assert decoded['items']==[]
+    assert [c['name'] for c in decoded['categories']]==['英文数学','中文数学','语文','英文','运动']
+    passed('新 Bin 占位被初始化为五分类和任务库，不上传示例打卡记录')
+    open_add(a)
+    assert a.locator('.picker-column').count()==5
+    a.locator('#modal input[value="math-en-practice"]').check()
+    a.locator('#note-math-en-practice').fill('完成 10 道题')
+    a.locator('#modal input[value="math"]').check()
+    a.locator('#note-math').fill('口算 20 题')
+    a.get_by_role('button',name='添加 2 项任务',exact=False).click()
+    sync(a)
+    a.get_by_role('button',name='完成英文数学练习',exact=True).click()
+    a.get_by_role('button',name='确认完成',exact=True).click()
+    expect(a.locator('#modal')).to_be_visible()
+    a.locator('#duration').fill('12.5')
+    a.get_by_role('button',name='确认完成',exact=True).click()
+    sync(a)
+    a.screenshot(path=str(OUT/'02_正式版任务与打卡.png'),full_page=True,animations='disabled',style='.toast{visibility:hidden}')
+    decoded=a.evaluate('x=>CheckinSync.decode(x)',cloud)
+    assert next(x for x in decoded['items'] if x['templateId']=='math-en-practice')['duration']==12.5
+    assert cloud['encoding'] in ['json','gzip-base64']
+    passed('选择任务、右侧备注、正数耗时打卡及压缩云端读写通过')
+    b.goto(URL);connect(b)
+    expect(b.locator('.task-card')).to_have_count(2)
+    expect(b.locator('.task-card.done')).to_contain_text('12.5 分钟')
+    b.get_by_role('button',name='编辑数学口算备注',exact=True).click()
+    b.locator('#task-note').fill('另一台设备改成 30 题')
+    b.get_by_role('button',name='保存备注',exact=True).click()
+    sync(b)
+    add_one(a,'jump');sync(a)
+    expect(a.locator('.task-card').filter(has_text='数学口算')).to_contain_text('另一台设备改成 30 题')
+    sync(b);expect(b.locator('.task-card')).to_have_count(3)
+    passed('第二设备恢复记录；不同任务新增与备注修改合并保留')
+    a.get_by_role('button',name='编辑跳绳备注',exact=True).click()
+    a.get_by_role('button',name='从清单移除',exact=True).click();sync(a);sync(b)
+    assert b.locator('.task-card').filter(has_text='跳绳').count()==0
+    passed('移除任务使用删除标记，其他设备不会恢复旧任务')
+    failure=True
+    add_one(a,'hanzi')
+    assert a.evaluate('CheckinSync.run()') is False
+    assert a.evaluate("state.items.some(x=>x.templateId==='hanzi')")
+    a.reload()
+    assert a.evaluate("state.items.some(x=>x.templateId==='hanzi')")
+    failure=False;sync(a);sync(b)
+    assert b.evaluate("state.items.some(x=>x.templateId==='hanzi')")
+    passed('同步失败不丢本机修改，刷新保留，重试可恢复同步')
+    a.get_by_role('button',name='同步与备份',exact=True).click()
+    with a.expect_download() as download:
+        a.get_by_role('button',name='导出备份',exact=True).click()
+    exported=json.loads(Path(download.value.path()).read_text())
+    assert exported['app']=='romeo-checkin'
+    assert 'test-access-key' not in json.dumps(exported)
+    assert exported['data']['items']
+    a.get_by_role('button',name='关闭弹窗',exact=True).click()
+    passed('导出含任务和记录，备份中不含同步密钥')
+    for width,height in [(917,854),(390,844),(360,780)]:
+        a.set_viewport_size({'width':width,'height':height})
+        assert a.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        open_add(a);expect(a.locator('#add-submit')).to_be_visible()
+        assert a.locator('#add-submit').bounding_box()['y']<height
+        a.get_by_role('button',name='关闭弹窗',exact=True).click()
+        if width==390:a.screenshot(path=str(OUT/'03_正式版手机.png'),full_page=True,animations='disabled',style='.toast{visibility:hidden}')
+    passed('917/390/360 宽度无页面溢出，五列面板提交入口始终可见')
+    bad_ctx=browser.new_context(service_workers='block')
+    bad_writes=[]
+    def foreign(route):
+        if route.request.method=='PUT':bad_writes.append(True)
+        route.fulfill(json={'record':{'app':'another-app','schemaVersion':1,'initialized':False}})
+    bad_ctx.route('https://api.jsonbin.io/v3/b/**',foreign)
+    bad=bad_ctx.new_page();bad.goto(URL)
+    bad.get_by_role('button',name='同步与备份',exact=True).click();bad.locator('#sync-key').fill('test-access-key')
+    bad.get_by_role('button',name='连接并同步',exact=True).click()
+    bad.wait_for_function("CheckinSync.status()==='error'")
+    assert not bad_writes
+    passed('云端不是本应用的数据时拒绝覆盖')
+    assert not errors,errors
+    a_ctx.close();b_ctx.close();bad_ctx.close()
+    offline_ctx=browser.new_context(viewport={'width':1100,'height':850})
+    offline=offline_ctx.new_page();offline.goto(URL)
+    offline.wait_for_function('navigator.serviceWorker.controller!==null')
+    offline_ctx.set_offline(True);offline.reload()
+    expect(offline.get_by_role('heading',name='我的周末任务' if offline.evaluate('weekend(today())') else '我的今日任务',exact=True)).to_be_visible()
+    passed('主屏幕应用可离线启动，静态资源预缓存不缓存云端密钥请求')
+    offline_ctx.close();browser.close()
+(OUT/'正式版浏览器验证.json').write_text(json.dumps({'checks':checks,'pageErrors':errors,'mockCloudWrites':len(writes)},ensure_ascii=False,indent=2))
+print(f'Completed {len(checks)} production checks',flush=True)

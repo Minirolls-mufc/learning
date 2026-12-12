@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f5fc">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="每日小任务">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Romeo · 每日小任务 — 打卡</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="shell">
+ <aside class="sidebar">
+  <div class="brand"><span class="brand-mark"><span class="asset-icon brand-art" style="--col:66.666667%;--row:100%" aria-hidden="true"></span></span><div><div class="brand-title">每日小任务</div><div class="brand-sub">ROMEO'S LITTLE STEPS</div></div></div>
+  <nav class="nav" aria-label="主导航"></nav>
+  <div class="sidebar-bottom"><div class="side-doodle" aria-hidden="true"><img src="assets/soft-3d-companion.png" alt="" width="150" height="150"></div><p class="side-motto">一点一滴，也在长大。<br>每天都有自己的小进步</p><button class="profile profile-button" onclick="openSyncSettings()" aria-label="同步与备份" title="同步与备份"><span class="avatar" aria-hidden="true">R</span><span><strong>Romeo</strong></span><span class="sync-dot" aria-hidden="true"></span></button></div>
+ </aside>
+ <main class="main" id="main"></main>
+</div>
+<nav class="mobile-nav" aria-label="手机导航"></nav>
+<dialog id="modal" aria-label="任务操作"><div id="modal-content" class="modal-content"></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="js/store.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
