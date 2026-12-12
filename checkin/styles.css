@@ -235,3 +235,16 @@ dialog.picker-dialog{width:min(1500px,calc(100vw - 32px));max-width:none;max-hei
 .sync-dialog .modal-foot>.text-btn{margin-right:4px}
 .sync-dialog .modal-body{max-height:65dvh}
 @media(max-width:680px){.profile-button{display:none}.backup-actions .btn{padding:9px 10px;min-height:40px;font-size:11px}.sync-dialog .field input,.sync-dialog .field select{font-size:16px}.sync-dialog .modal-foot .btn{min-width:130px}}
+
+/* Library deletion stays beside existing editing actions. */
+.group-head{gap:8px;flex-wrap:wrap}
+.group-actions{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.template-actions{flex-shrink:0;gap:4px}
+.template-name{overflow-wrap:anywhere}
+.group-actions .text-btn,.template-actions .text-btn{min-height:36px}
+.text-btn.danger{color:#b65374}
+.text-btn.danger:hover{color:#9d3558;background:#fcecf2}
+.btn.danger.confirm-delete{background:#b65374;color:#fff;border-color:#b65374}
+.btn.danger.confirm-delete:hover{background:#9d3558}
+.delete-description p{font-size:14px;line-height:1.8;overflow-wrap:anywhere}
+.delete-description p+p{margin-top:12px;color:var(--muted);font-size:12px}

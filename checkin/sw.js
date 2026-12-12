@@ -1,4 +1,4 @@
-const CACHE = 'romeo-checkin-20261212-v1';
+const CACHE = 'romeo-checkin-20261212-v2';
 const FILES = ['./','index.html','styles.css','js/store.js','js/sync.js','js/app.js','manifest.webmanifest','assets/soft-3d-icons.png','assets/soft-3d-companion.png','assets/category-icons-3d.png','assets/icons/apple-touch-icon.png','assets/icons/icon-192.png','assets/icons/icon-512.png','assets/icons/favicon-32.png'];
 self.addEventListener('install', event => {event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate', event => {event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('romeo-checkin-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()))});
