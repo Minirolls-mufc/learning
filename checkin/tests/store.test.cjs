@@ -59,6 +59,13 @@ test('legacy titles receive distinct recommendations and manual choices take pri
  assert.equal(Icons.resolve({name:'课文朗读',category:'chinese'}),'microphone');
  assert.equal(Icons.resolve({name:'口算',category:'math-zh',iconId:'trophy'}),'trophy');
  assert.equal(Icons.resolve({name:'口算',iconId:'future-icon'}),'abacus');
+ assert.equal(Icons.library.find(x=>x.id==='notebook').name,'平板');
+ assert.equal(Icons.library.find(x=>x.id==='clock').name,'数学书');
+ assert.equal(Icons.resolve({name:'平板网课'}),'notebook');
+ assert.equal(Icons.resolve({name:'数学书'}),'clock');
+ assert.equal(Icons.resolve({name:'数学课本'}),'math-book');
+ assert.equal(Icons.resolve({name:'练习册'}),'handwriting');
+ assert.equal(Icons.resolve({name:'口算',iconId:'clock'}),'clock');
 });
 test('icon selections survive cloud merge and export while old backups still load',()=>{
  const a=base(),b=base();a.templates[0]={...a.templates[0],iconId:'tangram',_updatedAt:20,_actor:'A'};
