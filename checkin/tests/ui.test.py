@@ -21,9 +21,11 @@ with sync_playwright() as p:
     ctx.route('https://api.jsonbin.io/**',lambda r:r.abort())
     page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(URL)
     # Model old records with no icon IDs; new code must render them without a migration.
-    page.evaluate("""() => {state.items=state.templates.map((t,i)=>({id:'qa-'+i,templateId:t.id,period:periodFor(today()),title:t.name,category:t.category,categoryName:category(t.category).name,icon:t.icon,note:i%2?'完成第 12 至 18 页，认真检查每道题':'这次练习 20 分钟',status:i<2?'done':'todo',duration:i<2?12:null,completedDate:i===0?addDays(today(),-1):i===1?today():null}));persist();render()}""")
+    page.evaluate("""() => {state.items=state.templates.map((t,i)=>({id:'qa-'+i,templateId:t.id,period:periodFor(today()),title:t.name,category:t.category,categoryName:category(t.category).name,icon:t.icon,note:i%2?'完成第 12 至 18 页，认真检查每道题':'这次练习 20 分钟',status:i<4?'done':'todo',duration:i<4?12+i*5:null,completedDate:i===0?addDays(today(),-1):i<4?today():null}));persist();render()}""")
     for width,height in [(1360,900),(1194,834),(1024,768),(834,1194),(917,854),(390,844),(360,780),(844,390)]:
         page.set_viewport_size({'width':width,'height':height});page.evaluate("navigate('home')");fit(page)
+        assert page.locator('.home-group-heading').all_text_contents()==page.evaluate('state.categories.map(c=>c.name)')
+        expect(page.locator('.soft-divider')).to_have_count(0)
         profile=page.locator('.profile-button' if width>680 else '.avatar-button')
         assert profile.is_visible();box=profile.bounding_box();assert box['y']>=0 and box['y']+box['height']<=height
         bounds=page.locator('.home-main').bounding_box();assert bounds['height']>65 and bounds['y']+bounds['height']<=height
@@ -55,6 +57,14 @@ with sync_playwright() as p:
         assert page.evaluate("document.querySelector('.manage-scroll').scrollTop>0")
         page.evaluate("navigate('records','calendar')");fit(page)
         cal=page.locator('.calendar').bounding_box();assert cal['width']>200
+        if width>680:assert page.locator('.day-detail').bounding_box()['width']<=240
+        rows=page.locator('.record-item').all()
+        for record in rows:
+            assert record.bounding_box()['height']<=82
+            copy=record.locator('.record-copy').bounding_box();meta=record.locator('.record-meta').bounding_box()
+            assert copy['x']+copy['width']<=meta['x']+1
+            assert record.locator('.record-name').get_attribute('title')
+
         if width>680:assert cal['y']+cal['height']<=height
         else:
             page.locator('.calendar-body').hover();page.mouse.wheel(0,500);page.wait_for_timeout(70);fit(page)
@@ -72,14 +82,17 @@ with sync_playwright() as p:
     passed('8 种尺寸下页面不滚动；待办/完成等宽等高且备注不移位，管理列表与首页等宽，操作列对齐')
     page.set_viewport_size({'width':1024,'height':768});page.evaluate("navigate('home')")
     pending=page.locator('.task-card:not(.done)').first
+    pending.scroll_into_view_if_needed()
+    page.evaluate("window.originalOrder=[...document.querySelectorAll('.task-card')].map(e=>e.dataset.taskId);window.originalRow=document.querySelector('.task-card:not(.done)');window.originalY=originalRow.getBoundingClientRect().y")
     task_id=pending.get_attribute('data-task-id');note_x=pending.locator('.task-note').bounding_box()['x'];row_width=pending.bounding_box()['width']
     pending.locator('.task-hit').click();page.locator('#duration').fill('7')
     page.get_by_role('button',name='确认完成',exact=True).click()
     completed=page.locator('[data-task-id="'+task_id+'"]')
     assert 'done' in completed.get_attribute('class')
+    assert page.evaluate("JSON.stringify(originalOrder)===JSON.stringify([...document.querySelectorAll('.task-card')].map(e=>e.dataset.taskId)) && originalRow.isConnected && Math.abs(originalRow.getBoundingClientRect().y-originalY)<1")
     assert abs(completed.locator('.task-note').bounding_box()['x']-note_x)<1
     assert abs(completed.bounding_box()['width']-row_width)<1
-    passed('实际完成任务后，备注列和行宽保持不变；较早完成的任务同样对齐')
+    passed('任务按分类显示标题；完成后顺序、原DOM节点、纵向位置、备注列和行宽保持不变')
     page.evaluate("navigate('manage');openTemplate('read')")
     assert page.locator('select').count()==0
     trigger=page.locator('#template-category-trigger')
@@ -133,8 +146,8 @@ with sync_playwright() as p:
     offline_ctx=browser.new_context(viewport={'width':1024,'height':768})
     offline=offline_ctx.new_page();offline.goto(URL)
     offline.wait_for_function('navigator.serviceWorker.controller!==null')
-    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261213-v10')")
-    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261213-v10'")
+    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261213-v11')")
+    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261213-v11'")
     offline.wait_for_function("async()=>Boolean(await caches.match(new URL('assets/optimized/task-icons-3d-v2.94b60a591a17.webp',location.href)))")
     assert offline.evaluate("async()=>Boolean(await caches.match(new URL('assets/optimized/task-icons-3d-v2.94b60a591a17.webp',location.href)))")
     offline_ctx.set_offline(True);offline.reload();offline.evaluate("navigate('manage');openTemplate('read')")
