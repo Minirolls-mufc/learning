@@ -86,7 +86,7 @@
     } else current = normalize(seed);
     let clock = Math.max(0, ...TYPES.flatMap(type => current[type].map(stamp)));
     const tick = () => clock = Math.max((options.now || Date.now)(), clock + 1);
-    function accept(next) { current = normalize(next); storage.setItem(key, JSON.stringify(current)); return clone(current); }
+    function accept(next) { const normalized = normalize(next); storage.setItem(key, JSON.stringify(normalized)); current = normalized; return clone(current); }
     function save(nextInput) {
       const next = normalize(nextInput);
       for (const type of TYPES) {

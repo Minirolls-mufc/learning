@@ -467,6 +467,18 @@ body{height:100dvh}
 .record-edit{display:flex;justify-content:flex-end;margin-top:4px}
 .record-edit .text-btn{font-size:10px;min-height:28px}
 .record-edit .icon{width:14px;height:14px}
-.day-pending-title{font-size:12px;color:#a18ab5;margin-top:19px;padding-bottom:6px;border-bottom:1px solid #eee5f6}
+.backfill-rows{display:grid;gap:10px}
+.backfill-row{display:grid;grid-template-columns:34px minmax(0,1fr) 108px;align-items:center;gap:12px;padding:12px;border:1px solid #eee6f6;border-radius:15px;background:#fcfaff;box-shadow:0 3px 9px #8b74a608}
+.backfill-row .task-emoji{width:34px;height:34px}
+.backfill-info{min-width:0}
+.backfill-info strong{font-size:14px}
+.backfill-info p{margin:4px 0 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.backfill-minutes{display:flex;align-items:center;gap:6px}
+.backfill-minutes input{width:76px;min-width:0;padding:8px 6px;border:1px solid #e8dff3;border-radius:10px;background:#fff;color:var(--ink);box-shadow:inset 0 2px 4px #8b74a609;text-align:center;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
+.backfill-minutes input::-webkit-inner-spin-button,.backfill-minutes input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.backfill-minutes span{font-size:11px;color:var(--muted);white-space:nowrap}
+.backfill-row .asset-icon{width:100%;height:100%}
+.backfill-row .task-emoji>*{max-width:100%;max-height:100%}
+@media(max-width:680px){.backfill-row{grid-template-columns:28px minmax(0,1fr) 100px;gap:8px;padding:10px}.backfill-row .task-emoji{width:28px;height:28px}.backfill-info strong{font-size:12px}.backfill-minutes input{width:68px;font-size:16px}}
 .record-item .text-btn{flex-shrink:0}
 @media(max-width:680px){.completion-date-field{max-width:100%;margin-top:17px}.date-control input{font-size:16px}.date-menu{padding:11px}.date-days button{min-height:34px}.detail-header>.btn{min-height:34px}.record-edit .text-btn{min-height:32px}}

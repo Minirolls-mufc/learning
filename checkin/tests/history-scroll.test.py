@@ -26,6 +26,7 @@ with sync_playwright() as p:
     page.clock.install(time=datetime(2026,12,13,10,tzinfo=timezone.utc));page.goto(URL)
     page.evaluate('''()=>{for(let i=0;i<30;i++)state.templates.push({id:'extra-'+i,name:'补充练习 '+i,category:'math-en',active:true});state.items=state.templates.map((t,i)=>({id:'scroll-'+i,templateId:t.id,period:periodFor(today()),title:t.name,category:t.category,categoryName:category(t.category).name,note:'滚动位置测试 '+i,status:'todo',duration:null,completedDate:null}));persist();render()}''')
     connect(page)
+    page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
     for width,height in [(1194,834),(390,844)]:
         page.set_viewport_size({'width':width,'height':height});page.evaluate("navigate('home');document.querySelector('.home-main').scrollTop=500")
         visible=page.evaluate('''()=>{const c=document.querySelector('.home-main'),box=c.getBoundingClientRect();const rows=[...c.querySelectorAll('.task-card:not(.done)')].filter(e=>{const r=e.getBoundingClientRect();return r.top>=box.top&&r.bottom<=box.bottom});window.savedContainer=c;window.savedRow=rows[0];return rows.map(e=>e.dataset.taskId)}''')
@@ -104,21 +105,67 @@ with sync_playwright() as p:
     a.locator('#duration').fill('18');a.get_by_role('button',name='确认完成',exact=True).click()
     assert a.evaluate("completedOn('2026-12-06').length")==2
     assert a.evaluate("statsFor('math').previousAvg")==15
-    a.evaluate("selectDate('2026-12-10')");a.get_by_role('button',name='补打卡',exact=True).click()
+    a.evaluate("selectDate('2026-12-10')")
+    before=a.evaluate("localStorage.getItem(localKey)");count=a.evaluate('state.items.length')
+    # Every dismissal path abandons the draft, even after minutes were typed.
+    for dismiss in ['picker-close','cancel','escape','outside','reload']:
+        a.get_by_role('button',name='补打卡',exact=True).click()
+        a.locator('#modal input[value="math"]').check();a.locator('#note-math').fill('放弃的补记')
+        if dismiss!='picker-close':
+            a.locator('#add-submit').click();a.locator('#duration').fill('8')
+            assert a.evaluate('state.items.length')==count
+            assert a.evaluate("localStorage.getItem(localKey)")==before
+            sync(a);sync(b);assert b.evaluate('state.items.length')==count
+        if dismiss=='cancel':a.get_by_role('button',name='取消',exact=True).click()
+        elif dismiss=='escape':a.keyboard.press('Escape')
+        elif dismiss=='outside':a.mouse.click(2,2)
+        elif dismiss=='reload':a.reload();a.evaluate("navigate('records','calendar');selectDate('2026-12-10')")
+        else:a.get_by_role('button',name='关闭弹窗',exact=True).click()
+        expect(a.locator('#modal')).not_to_be_visible()
+        assert a.evaluate('state.items.length')==count
+        assert a.evaluate("localStorage.getItem(localKey)")==before
+        expect(a.locator('.day-detail .record-item')).to_have_count(0)
+        expect(a.locator('.day-detail')).not_to_contain_text('待完成')
+    # Existing pending tasks are never rendered as calendar records or overwritten by a draft.
+    a.evaluate("state.items.push({id:'existing-todo',templateId:'math',period:'2026-12-10',title:'数学口算',category:'math-zh',categoryName:'中文数学',note:'原有待办',status:'todo',duration:null,completedDate:null});persist();render()")
+    expect(a.locator('.day-detail .record-item')).to_have_count(0)
+    count=a.evaluate('state.items.length')
+    a.get_by_role('button',name='补打卡',exact=True).click()
     for task in ['math','read']:a.locator('#modal input[value="'+task+'"]').check();a.locator('#note-'+task).fill('补记 '+task)
-    a.locator('#add-submit').click();expect(a.locator('.day-pending-title')).to_contain_text('2 项')
-    a.get_by_role('button',name='补打卡数学口算',exact=True).click();expect(a.locator('#completion-date')).to_have_value('2026-12-10')
-    a.locator('#duration').fill('7');a.get_by_role('button',name='确认完成',exact=True).click()
-    assert a.evaluate("pendingForDay('2026-12-10').length")==1
-    a.set_viewport_size({'width':390,'height':844});a.get_by_role('button',name='补打卡课外阅读',exact=True).click()
+    a.locator('#add-submit').click();expect(a.locator('.backfill-row')).to_have_count(2)
+    a.locator('#backfill-duration-0').fill('7');a.get_by_role('button',name='确认补打卡',exact=True).click()
+    expect(a.locator('#modal')).to_be_visible();assert a.evaluate('state.items.length')==count
+    a.locator('#backfill-duration-1').fill('20');a.get_by_role('button',name='取消',exact=True).click()
+    assert a.evaluate('state.items.length')==count
+    a.set_viewport_size({'width':390,'height':844})
+    a.get_by_role('button',name='补打卡',exact=True).click()
+    for task in ['math','read']:a.locator('#modal input[value="'+task+'"]').check();a.locator('#note-'+task).fill('补记 '+task)
+    a.locator('#add-submit').click()
     a.get_by_role('button',name='选择完成日期',exact=True).click();box=a.locator('.date-menu').bounding_box()
     assert box['x']>=0 and box['y']>=0 and box['y']+box['height']<=844
-    screenshot(a,'手机补打卡日期选择.png');a.keyboard.press('Escape');expect(a.locator('#modal')).to_be_visible()
+    a.keyboard.press('Escape');expect(a.locator('#modal')).to_be_visible()
     a.locator('#completion-date').fill('20261210');expect(a.locator('#completion-date')).to_have_value('2026-12-10')
-    a.locator('#duration').fill('20');a.get_by_role('button',name='确认完成',exact=True).click()
-    sync(a);sync(b);a.reload();a.evaluate("navigate('records','calendar');selectDate('2026-12-10')")
-    expect(a.locator('.record-item')).to_have_count(2);assert a.evaluate("pendingForDay('2026-12-10').length")==0
-    passed('同日可重复补记；批量补记任务能逐个填耗时，旧待办可补，手机日期面板不越界，数字输入自动格式化，刷新后保留')
+    a.locator('#backfill-duration-0').fill('7');a.locator('#backfill-duration-1').fill('20')
+    screenshot(a,'手机批量补打卡确认.png')
+    assert a.evaluate('state.items.length')==count
+    # Failed disk writes must keep both app/store state unchanged, with no upload.
+    a.evaluate("()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===localKey)throw new Error('quota test');return originalSetItem.call(this,k,v)}}")
+    a.once('dialog',lambda dialog:dialog.accept())
+    a.get_by_role('button',name='确认补打卡',exact=True).click()
+    expect(a.locator('#modal')).to_be_visible()
+    assert a.evaluate('state.items.length')==count
+    assert a.evaluate('localStore.get().items.length')==count
+    a.evaluate('()=>{Storage.prototype.setItem=originalSetItem}')
+    a.get_by_role('button',name='确认补打卡',exact=True).click()
+    assert a.evaluate('state.items.length')==count+2
+    assert a.evaluate("state.items.filter(x=>x.status==='todo').length")==1
+    assert a.evaluate("state.items.find(x=>x.id==='existing-todo').note")=='原有待办'
+    sync(a);sync(b)
+    assert b.evaluate("completedOn('2026-12-10').map(x=>x.duration)")==[7,20]
+    a.reload();a.evaluate("navigate('records','calendar');selectDate('2026-12-10')")
+    expect(a.locator('.record-item')).to_have_count(2)
+    expect(a.locator('.day-detail')).not_to_contain_text('待完成')
+    passed('同日重复补记；单条和批量草稿关闭/取消/Esc/点外部/刷新后不保存、不上传；批量填写完整后一次确认保存；原待办不变且日历不展示待完成项')
     assert not errors,errors
     a_ctx.close();b_ctx.close();browser.close()
 (OUT/'局部更新与日期验证.json').write_text(json.dumps({'checks':checks,'pageErrors':errors},ensure_ascii=False,indent=2))

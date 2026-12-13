@@ -4,6 +4,14 @@ const Store=require('../js/store.js');
 const base=()=>({version:1,categorySchema:2,categories:[{id:'math-en',name:'英文数学'}],templates:[{id:'math',name:'数学练习',category:'math-en',active:true}],items:[],tombstones:{categories:{},templates:{},items:{}}});
 const storage=()=>{const map=new Map();return {getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)}};
 const item=(id,at,actor='A')=>({id,templateId:'math',period:'2026-12-11',title:'数学练习',category:'math-en',categoryName:'英文数学',icon:'',note:'',status:'todo',duration:null,completedDate:null,_updatedAt:at,_actor:actor,_createdAt:at,_order:0});
+test('failed persistence leaves accepted state unchanged and retry creates one record',()=>{
+ const disk=storage(),write=disk.setItem;let fail=false;
+ disk.setItem=(key,value)=>{if(fail)throw new Error('quota');write(key,value)};
+ const store=Store.create(base(),{storage:disk,actor:'A'}),before=store.get(),next=store.get();
+ next.items.push({...item('backfill',1),status:'done',duration:8,completedDate:'2026-12-11'});
+ fail=true;assert.throws(()=>store.save(next),/quota/);assert.deepEqual(store.get(),before);
+ fail=false;assert.equal(store.save(next).items.length,1);
+});
 test('fresh defaults never overwrite previously edited cloud templates',()=>{
  const local=base(),remote=base();remote.templates[0]={...remote.templates[0],name:'云端新名称',_updatedAt:100,_actor:'B'};
  assert.equal(Store.merge(local,remote).templates[0].name,'云端新名称');
