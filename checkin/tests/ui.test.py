@@ -79,7 +79,7 @@ with sync_playwright() as p:
     assert 'done' in completed.get_attribute('class')
     assert abs(completed.locator('.task-note').bounding_box()['x']-note_x)<1
     assert abs(completed.bounding_box()['width']-row_width)<1
-    passed('实际完成任务后，备注列和行宽保持不变；较早完成的只读任务同样对齐')
+    passed('实际完成任务后，备注列和行宽保持不变；较早完成的任务同样对齐')
     page.evaluate("navigate('manage');openTemplate('read')")
     assert page.locator('select').count()==0
     trigger=page.locator('#template-category-trigger')
@@ -133,8 +133,8 @@ with sync_playwright() as p:
     offline_ctx=browser.new_context(viewport={'width':1024,'height':768})
     offline=offline_ctx.new_page();offline.goto(URL)
     offline.wait_for_function('navigator.serviceWorker.controller!==null')
-    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261212-v7')")
-    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261212-v7'")
+    assert offline.evaluate("[...document.scripts].every(s=>!s.src||new URL(s.src).searchParams.get('v')==='20261213-v8')")
+    assert offline.evaluate("new URL(document.querySelector('link[rel=stylesheet]').href).searchParams.get('v')==='20261213-v8'")
     offline.wait_for_function("async()=>Boolean(await caches.match(new URL('assets/optimized/task-icons-3d-v2.94b60a591a17.webp',location.href)))")
     assert offline.evaluate("async()=>Boolean(await caches.match(new URL('assets/optimized/task-icons-3d-v2.94b60a591a17.webp',location.href)))")
     offline_ctx.set_offline(True);offline.reload();offline.evaluate("navigate('manage');openTemplate('read')")

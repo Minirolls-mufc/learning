@@ -7,6 +7,10 @@
   const stamp = r => Number(r?._updatedAt) || 0;
   const compare = (a, b) => stamp(a) - stamp(b) || String(a?._actor || '').localeCompare(String(b?._actor || ''));
   const core = r => Object.fromEntries(Object.entries(r).filter(([key]) => !key.startsWith('_')));
+  function validDate(value) {
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number(value.slice(0,4))<1)return false;
+    const date=new Date(value+'T12:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+  }
   function validate(data) {
     if (!data || data.version !== 1 || data.categorySchema !== 2) throw new Error('备份数据版本不兼容');
     for (const type of TYPES) {
@@ -17,8 +21,8 @@
         seen.add(r.id);
         if (type !== 'items' && (typeof r.name !== 'string' || !r.name.trim() || r.name.length > 100)) throw new Error('任务或分类名称不正确');
         if (type === 'items') {
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(r.period) || typeof r.templateId !== 'string' || typeof r.title !== 'string' || !['todo', 'done'].includes(r.status)) throw new Error('任务记录不正确');
-          if (r.status === 'done' && (!/^\d{4}-\d{2}-\d{2}$/.test(r.completedDate) || !Number.isFinite(r.duration) || r.duration <= 0 || r.duration > 1440)) throw new Error('打卡耗时不正确');
+          if (!validDate(r.period) || typeof r.templateId !== 'string' || typeof r.title !== 'string' || !['todo', 'done'].includes(r.status)) throw new Error('任务记录不正确');
+          if (r.status === 'done' && (!validDate(r.completedDate) || !Number.isFinite(r.duration) || r.duration <= 0 || r.duration > 1440)) throw new Error('打卡耗时不正确');
         }
         if (r.iconId != null && (typeof r.iconId !== 'string' || r.iconId.length > 80)) throw new Error('图标格式不正确');
         if (r.note != null && (typeof r.note !== 'string' || r.note.length > 2000)) throw new Error('备注格式不正确');
@@ -111,7 +115,7 @@
     accept(current);
     return { get: () => clone(current), save, replace, actor, key };
   }
-  const api = { create, merge, normalize, pack, validate, compare, taskDefinition };
+  const api = { create, merge, normalize, pack, validate, compare, taskDefinition, validDate };
   root.CheckinStore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

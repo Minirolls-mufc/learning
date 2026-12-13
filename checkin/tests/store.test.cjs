@@ -89,3 +89,9 @@ test('legacy backups without template archives fall back to saved record identit
  assert.equal(Store.taskDefinition(s,s.items[0]).name,'数学练习');assert.equal(Icons.resolve(Store.taskDefinition(s,s.items[0])),'handwriting');
  s.tombstones.templates.math.snapshot={id:'wrong-id',name:'不应该关联',iconId:'trophy'};assert.equal(Store.taskDefinition(s,s.items[0]).name,'数学练习');
 });
+test('completion and period dates must be real calendar days, including leap years',()=>{
+ assert.equal(Store.validDate('2024-02-29'),true);assert.equal(Store.validDate('2026-02-29'),false);
+ assert.equal(Store.validDate('2026-02-30'),false);assert.equal(Store.validDate('2026-13-01'),false);
+ assert.equal(Store.validDate('2026-12-13'),true);assert.equal(Store.validDate('2026-1-1'),false);
+ assert.throws(()=>Store.normalize({...base(),items:[{...item('bad',1),status:'done',duration:10,completedDate:'2026-02-30'}]}));
+});

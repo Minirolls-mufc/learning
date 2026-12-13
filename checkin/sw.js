@@ -1,7 +1,7 @@
 /* App code changes by release; immutable artwork is reused across releases. */
-const APP_CACHE = 'romeo-checkin-app-20261212-v7';
+const APP_CACHE = 'romeo-checkin-app-20261213-v8';
 const IMAGE_CACHE = 'romeo-checkin-images-v1';
-const CORE = ['index.html','styles.css?v=20261212-v7','js/store.js?v=20261212-v7','js/sync.js?v=20261212-v7','js/app.js?v=20261212-v7','js/task-icons.js?v=20261212-v7','js/choices.js?v=20261212-v7','manifest.webmanifest'];
+const CORE = ['index.html','styles.css?v=20261213-v8','js/store.js?v=20261213-v8','js/sync.js?v=20261213-v8','js/app.js?v=20261213-v8','js/task-icons.js?v=20261213-v8','js/choices.js?v=20261213-v8','js/page-renderer.js?v=20261213-v8','js/scroll-state.js?v=20261213-v8','js/date-picker.js?v=20261213-v8','manifest.webmanifest'];
 const IMAGES = ["assets/optimized/soft-3d-icons.c29b1f7d0339.webp", "assets/optimized/soft-3d-companion.92973641ab13.webp", "assets/optimized/category-icons-3d.c320f0bcd600.webp", "assets/optimized/task-icons-3d-v2.94b60a591a17.webp", "assets/icons/apple-touch-icon.png", "assets/icons/icon-192.png", "assets/icons/icon-512.png", "assets/icons/favicon-32.png"];
 const imageUrls = new Set(IMAGES.map(path=>new URL(path,self.location.href).href));
 const pendingImages = new Map();

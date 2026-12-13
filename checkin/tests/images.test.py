@@ -22,7 +22,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path.endswith(('.webp','.png')):
             with lock:hits[path]+=1
         if path=='/checkin/sw.js':
-            text=worker.replace("const APP_CACHE = 'romeo-checkin-app-20261212-v7';","const APP_CACHE = 'romeo-checkin-app-20261212-v7-upgrade-test';") if control['next'] else worker
+            text=worker.replace("const APP_CACHE = 'romeo-checkin-app-20261213-v8';","const APP_CACHE = 'romeo-checkin-app-20261213-v8-upgrade-test';") if control['next'] else worker
             data=text.encode();self.send_response(200);self.send_header('Content-Type','application/javascript');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if control['failImages'] and path.endswith('.webp'):
             self.send_error(503);return
@@ -67,11 +67,14 @@ try:
         page.wait_for_function('window.cacheUpgradeSeen===true')
         assert warm(page)
         keys=page.evaluate('caches.keys()')
-        assert 'romeo-checkin-app-20261212-v7-upgrade-test' in keys
+        assert 'romeo-checkin-app-20261213-v8-upgrade-test' in keys
         assert 'romeo-checkin-images-v1' in keys
         assert page.evaluate("async()=>{const c=await caches.open('romeo-checkin-images-v1');return (await c.match(new URL('__cache_reuse__',location.href)))?.text()}")=='keep'
         assert hits==before,(hits,before)
-        passed('模拟代码版本更新后图片缓存保留，仍不重新下载图片')
+        page.evaluate("window.stayOnPage='kept';document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_timeout(150)
+        assert page.evaluate("window.stayOnPage==='kept'")
+        passed('代码更新后返回页面不强制刷新，图片缓存仍复用且不重新下载')
         ctx.set_offline(True);page.reload();expect(page.get_by_role('button',name='添加任务',exact=True)).to_be_visible()
         page.evaluate("navigate('manage');openTemplate('read')")
         page.locator('#template-icon-preview').click();expect(page.locator('.icon-option')).to_have_count(24)
@@ -84,7 +87,7 @@ try:
         failure=failure_ctx.new_page();failure.goto(url);failure.wait_for_function('navigator.serviceWorker.controller!==null')
         expect(failure.get_by_role('button',name='添加任务',exact=True)).to_be_visible()
         assert warm(failure) is False
-        keys=failure.evaluate('caches.keys()');assert 'romeo-checkin-app-20261212-v7-upgrade-test' in keys
+        keys=failure.evaluate('caches.keys()');assert 'romeo-checkin-app-20261213-v8-upgrade-test' in keys
         control['failImages']=False;assert warm(failure)
         failure.reload();decode_visible(failure)
         passed('图片请求失败不阻止应用缓存安装；网络恢复后可补全图片缓存')

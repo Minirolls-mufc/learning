@@ -442,3 +442,31 @@ body{height:100dvh}
 @media(max-width:900px){.page-content{--list-column-width:100%;--task-icon-size:30px}}
 @media(max-width:680px){.page-content{--task-status-size:24px;--task-icon-size:29px;--task-tail-size:64px;--task-column-gap:7px}.task-card{grid-template-columns:var(--task-status-size) var(--task-icon-size) minmax(0,1.15fr) minmax(0,1fr) var(--task-tail-size)}.task-title,.task-note{min-height:32px}.task-cat{max-width:36px}.task-side{column-gap:2px}.task-side>.text-btn{font-size:8px;padding:3px 1px}.task-side>span.task-done-date{font-size:7px}.template-row{grid-template-columns:var(--task-icon-size) minmax(0,1fr) 94px;min-height:60px;padding:9px 10px}.template-name{font-size:12px;gap:4px}.template-name .pill{font-size:8px;padding:1px 3px}.template-actions .text-btn{font-size:10px}}
 .manage-page>.page-heading,.manage-page>.filters{width:var(--list-column-width);max-width:100%}
+/* Completion date editing and backfill stay inside the app's own visual controls. */
+.completion-date-field{max-width:310px;margin:20px auto 8px}
+.completion-date-field>label{text-align:left;font-size:12px}
+.date-control{display:flex;align-items:center;gap:8px}
+.date-control input{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.date-control .icon-btn{min-width:43px;min-height:43px;flex-shrink:0}
+.date-menu{position:fixed;z-index:1100;overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #e7dcf4;border-radius:17px;background:#fdfaff;box-shadow:0 14px 40px #76628a38,0 2px 7px #9c85af1a;color:#776487}
+.date-menu button{border:0;border-radius:9px;background:transparent;color:inherit}
+.date-menu-head{display:grid;grid-template-columns:30px minmax(0,1fr) 30px 30px;gap:4px;align-items:center;margin-bottom:10px}
+.date-menu-head strong{text-align:center;font-size:13px}
+.date-menu-head button{min-height:30px;font-size:22px}
+.date-menu button:hover:not(:disabled){background:#f0e5fb;color:#7855b5}
+.date-week,.date-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.date-week{font-size:10px;color:#ad9dbb;margin-bottom:5px}
+.date-days button{min-height:32px;padding:4px 0;font-size:12px}
+.date-days button[aria-pressed='true']{background:#e9dbfb;color:#7c55b1;font-weight:650;box-shadow:inset 0 0 0 1px #cbb3ee}
+.date-days button:disabled{opacity:.3}
+.date-menu-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;border-top:1px solid #eee4f6;padding-top:7px}
+.date-menu-foot button{min-height:30px;padding:4px 9px;font-size:12px;color:#8b63c2}
+.date-menu-foot span{font-size:10px;color:#ad9dbb}
+.detail-header{flex-wrap:wrap;gap:8px}
+.detail-header>.btn{margin-left:auto;font-size:11px;min-height:32px;padding:6px 10px}
+.record-edit{display:flex;justify-content:flex-end;margin-top:4px}
+.record-edit .text-btn{font-size:10px;min-height:28px}
+.record-edit .icon{width:14px;height:14px}
+.day-pending-title{font-size:12px;color:#a18ab5;margin-top:19px;padding-bottom:6px;border-bottom:1px solid #eee5f6}
+.record-item .text-btn{flex-shrink:0}
+@media(max-width:680px){.completion-date-field{max-width:100%;margin-top:17px}.date-control input{font-size:16px}.date-menu{padding:11px}.date-days button{min-height:34px}.detail-header>.btn{min-height:34px}.record-edit .text-btn{min-height:32px}}
