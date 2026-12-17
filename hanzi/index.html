@@ -452,16 +452,13 @@ body{font-family:'Nunito','Noto Sans SC',sans-serif;background:var(--bg);color:v
 .hanzi-grid.current .learn-svg-board{background:#fff8f1}
 .hanzi-grid.current.success .learn-svg-board{background:#f0fdf4}
 .grid-fallback-glyph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Noto Sans SC',sans-serif;font-size:4.5rem;font-weight:600;line-height:1;color:var(--ink)}
-.learn-annotation-canvas{position:absolute;inset:0;z-index:5;width:100%;height:100%;pointer-events:none;touch-action:auto}
-.learn-annotation-canvas.active{pointer-events:auto;touch-action:none;cursor:crosshair}
-.learn-annotation-canvas.active.eraser{cursor:cell}
+.handwriting-canvas{position:absolute;inset:0;z-index:5;width:100%;height:100%;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.learn-writing-area{position:relative;min-width:0;width:100%;padding:48px 24px 44px;display:flex;justify-content:center;align-items:center;isolation:isolate}
+.review-writing-clear{align-self:center;min-height:34px}
 .learn-board-toolbar{display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;width:100%;flex-wrap:wrap}
 .learn-board-btn{min-height:34px;padding:0 12px;border:1.5px solid var(--border);border-radius:8px;background:#fff;color:var(--muted);font:800 .7rem inherit;cursor:pointer;transition:border-color .15s,background .15s,color .15s,box-shadow .15s}
 .learn-board-btn:hover:not(:disabled){border-color:var(--o2);color:var(--ink)}
 .learn-board-btn:disabled{opacity:.42;cursor:default}
-.learn-board-btn.board-active{border-color:var(--o1);background:#fff5ec;color:var(--o1);box-shadow:0 0 0 3px rgba(255,107,0,.1)}
-.learn-board-btn.tool-active{border-color:#16a34a;background:#f0fdf4;color:#15803d;box-shadow:0 0 0 3px rgba(22,163,74,.09)}
-.learn-board-btn.eraser.tool-active{border-color:#64748b;background:#f8fafc;color:#475569;box-shadow:0 0 0 3px rgba(100,116,139,.09)}
 .learn-svg-board{width:100%;height:100%;background:#fff;border:2px solid var(--o3);border-radius:8px;box-shadow:0 4px 14px rgba(255,107,0,.1)}
 .learn-options{width:100%;display:flex;align-items:stretch;justify-content:center;gap:12px;flex-wrap:wrap;min-height:82px}
 .learn-option{width:112px;min-height:92px;border:2px solid #ded7cf;border-radius:8px;background:#fff;color:#333;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .15s,background .15s,transform .15s;font-family:inherit}
@@ -661,6 +658,7 @@ body{font-family:'Nunito','Noto Sans SC',sans-serif;background:var(--bg);color:v
   .learn-pinyin,.review-pinyin{font-size:2.5rem;gap:9px;min-height:54px}
   .speak-icon-btn{width:46px;height:46px;font-size:1.1rem}
   .learn-board-toolbar{gap:5px}.learn-board-btn{min-height:32px;padding:0 9px;font-size:.66rem}
+  .learn-writing-area{padding:30px 8px}
   .learn-word,.review-word{grid-template-columns:repeat(var(--char-count),minmax(0,1fr))!important;max-width:100%!important;gap:6px}
   .learn-options.stroke-options{grid-template-columns:repeat(auto-fit,64px);gap:7px}
   .learn-options.stroke-options .learn-option{width:64px;min-height:60px}
@@ -2410,7 +2408,8 @@ function createHanziGrid(id,current){
   const grid=document.createElement('div');grid.className='hanzi-grid'+(current?' current':'');if(id)grid.id=id;return grid;
 }
 function fillHanziGrid(grid,ch,data,layers,showFallback){
-  grid.innerHTML='';grid.appendChild(createStrokeSvg(data,layers||[],true));
+  [...grid.children].forEach(child=>{if(!child.classList.contains('handwriting-canvas'))child.remove();});
+  grid.prepend(createStrokeSvg(data,layers||[],true));
   if(!data&&showFallback){
     const glyph=document.createElement('div');glyph.className='grid-fallback-glyph';glyph.textContent=ch;grid.appendChild(glyph);
   }
@@ -2419,7 +2418,7 @@ function createLearningTargetState(){
   return{initialized:false,ready:false,stage:'intro',stageDone:false,doneStages:new Set(),targetData:null,recognition:null,component:null,selectedParts:new Set(),strokeIndex:0,strokeOptions:null,animating:false,celebrating:false,completed:false,annotations:{}};
 }
 const LEARN_STROKE_INTERVAL=850;
-let Learn={groupId:null,targets:[],targetStates:[],index:0,token:0,dataMap:{},timers:[],drawing:{enabled:false,tool:'pen'}};
+let Learn={groupId:null,targets:[],targetStates:[],index:0,token:0,dataMap:{},timers:[]};
 function currentLearnState(){return Learn.targetStates[Learn.index]||null;}
 function clearLearnTimers(){
   (Learn.timers||[]).forEach(timer=>clearTimeout(timer));Learn.timers=[];
@@ -2437,12 +2436,13 @@ function startLearning(gid){
   const group=store.groups.find(item=>item.id===gid);if(!group)return;
   resetLearningShell();
   clearLearnTimers();const targets=HanziLearning.buildLearningTargets(group);
-  Learn={groupId:gid,targets,targetStates:targets.map(createLearningTargetState),index:0,token:Learn.token+1,dataMap:{},timers:[],drawing:{enabled:false,tool:'pen'}};
+  Learn={groupId:gid,targets,targetStates:targets.map(createLearningTargetState),index:0,token:Learn.token+1,dataMap:{},timers:[]};
   document.getElementById('study-group-name').textContent=group.name;showPage('study');
   if(!Learn.targets.length){renderLearningEmpty('本组没有重点字','请先在字词管理中设置单字或词语的重点字。');return;}
   prepareLearnTarget();
 }
 function renderLearningEmpty(title,detail){
+  disposeHandwriting(document.getElementById('learning-shell'));
   document.getElementById('learning-shell').innerHTML=`<div class="empty-state"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(detail)}</span><div style="margin-top:18px"><button class="btn btn-ghost" onclick="goStudy()">返回分组</button></div></div>`;
 }
 async function prepareLearnTarget(){
@@ -2501,77 +2501,65 @@ function fillComponentGrid(grid,state){
     svg.appendChild(svgElement('path',{d:layer.data.strokes[index],fill:layer.color,transform:HW_TF}));
   }));
 }
-function learningAnnotationPoint(event,canvas){
-  const rect=canvas.getBoundingClientRect();
-  return{x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};
+/* Both boards keep normalized strokes in session state, separate from learning progress. */
+function disposeHandwriting(container){
+  if(container)container.querySelectorAll('.handwriting-canvas').forEach(canvas=>canvas.dispose());
 }
-function learningPointSegmentDistance(point,start,end){
-  const dx=end.x-start.x;const dy=end.y-start.y;
-  if(!dx&&!dy)return Math.hypot(point.x-start.x,point.y-start.y);
-  const amount=Math.max(0,Math.min(1,((point.x-start.x)*dx+(point.y-start.y)*dy)/(dx*dx+dy*dy)));
-  return Math.hypot(point.x-(start.x+amount*dx),point.y-(start.y+amount*dy));
-}
-function learningAnnotationHit(stroke,point,radius=.055){
-  const points=stroke&&stroke.points||[];if(!points.length)return false;
-  if(points.length===1)return Math.hypot(point.x-points[0].x,point.y-points[0].y)<=radius;
-  for(let index=1;index<points.length;index+=1)if(learningPointSegmentDistance(point,points[index-1],points[index])<=radius)return true;
-  return false;
-}
-function drawLearningAnnotations(canvas,strokes){
-  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.lineCap='round';ctx.lineJoin='round';
-  (strokes||[]).forEach(stroke=>{
-    if(!stroke.points||!stroke.points.length)return;
-    ctx.beginPath();ctx.strokeStyle=stroke.color||'#16a34a';ctx.fillStyle=stroke.color||'#16a34a';ctx.lineWidth=Math.max(6,canvas.width*(stroke.width||.025));
-    const first=stroke.points[0];ctx.moveTo(first.x*canvas.width,first.y*canvas.height);
-    stroke.points.slice(1).forEach(point=>ctx.lineTo(point.x*canvas.width,point.y*canvas.height));
-    if(stroke.points.length===1){ctx.arc(first.x*canvas.width,first.y*canvas.height,ctx.lineWidth/2,0,Math.PI*2);ctx.fill();}else ctx.stroke();
-  });
-}
-function eraseLearningAnnotation(state,charIndex,point){
-  const strokes=state.annotations[charIndex]||[];const remaining=strokes.filter(stroke=>!learningAnnotationHit(stroke,point));
-  if(remaining.length===strokes.length)return false;state.annotations[charIndex]=remaining;return true;
-}
-function attachLearningAnnotationCanvas(grid,charIndex,state){
-  const canvas=document.createElement('canvas');canvas.className='learn-annotation-canvas';canvas.width=1024;canvas.height=1024;canvas.dataset.charIndex=String(charIndex);canvas.setAttribute('aria-hidden','true');
-  canvas.classList.toggle('active',Learn.drawing.enabled);canvas.classList.toggle('eraser',Learn.drawing.tool==='eraser');grid.appendChild(canvas);
-  drawLearningAnnotations(canvas,state.annotations[charIndex]);
-  let drawing=false;let stroke=null;
-  const applyPoint=event=>{
-    const point=learningAnnotationPoint(event,canvas);
-    if(Learn.drawing.tool==='eraser'){
-      if(eraseLearningAnnotation(state,charIndex,point))drawLearningAnnotations(canvas,state.annotations[charIndex]);
-      return;
-    }
-    if(!stroke)return;const previous=stroke.points[stroke.points.length-1];
-    if(previous&&Math.hypot(point.x-previous.x,point.y-previous.y)<.004)return;
-    stroke.points.push(point);drawLearningAnnotations(canvas,state.annotations[charIndex]);
+function attachHandwritingCanvas(host,state,key,{color='#16a34a',width=4,onChange=()=>{}}={}){
+  const canvas=document.createElement('canvas');canvas.className='handwriting-canvas';canvas.setAttribute('aria-label','手写白板');host.appendChild(canvas);
+  state.annotations=state.annotations||{};
+  const strokes=()=>state.annotations[key]||(state.annotations[key]=[]);
+  let pointerId=null;let stroke=null;
+  const point=event=>{
+    const rect=canvas.getBoundingClientRect();
+    return{x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};
+  };
+  const redraw=()=>{
+    const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
+    const ratio=Math.min(window.devicePixelRatio||1,3);const w=Math.round(rect.width*ratio);const h=Math.round(rect.height*ratio);
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+    const ctx=canvas.getContext('2d');ctx.clearRect(0,0,w,h);ctx.lineCap='round';ctx.lineJoin='round';
+    strokes().forEach(mark=>{
+      if(!mark.points.length)return;const first=mark.points[0];
+      ctx.beginPath();ctx.strokeStyle=mark.color;ctx.fillStyle=mark.color;ctx.lineWidth=mark.width*ratio;
+      if(mark.points.length===1){ctx.arc(first.x*w,first.y*h,ctx.lineWidth/2,0,Math.PI*2);ctx.fill();}
+      else{ctx.moveTo(first.x*w,first.y*h);mark.points.slice(1).forEach(p=>ctx.lineTo(p.x*w,p.y*h));ctx.stroke();}
+    });
+  };
+  const append=event=>{
+    const samples=typeof event.getCoalescedEvents==='function'?event.getCoalescedEvents():[];
+    (samples.length?samples:[event]).forEach(sample=>stroke.points.push(point(sample)));redraw();
   };
   canvas.addEventListener('pointerdown',event=>{
-    if(!Learn.drawing.enabled)return;event.preventDefault();drawing=true;canvas.setPointerCapture&&canvas.setPointerCapture(event.pointerId);
-    const point=learningAnnotationPoint(event,canvas);
-    if(Learn.drawing.tool==='eraser'){eraseLearningAnnotation(state,charIndex,point);drawLearningAnnotations(canvas,state.annotations[charIndex]);return;}
-    stroke={color:'#16a34a',width:.025,points:[point]};(state.annotations[charIndex]||(state.annotations[charIndex]=[])).push(stroke);drawLearningAnnotations(canvas,state.annotations[charIndex]);
+    if(pointerId!==null||(event.pointerType==='mouse'&&event.button!==0))return;
+    event.preventDefault();pointerId=event.pointerId;canvas.setPointerCapture(pointerId);
+    stroke={color,width,points:[point(event)]};strokes().push(stroke);redraw();onChange();
   });
-  canvas.addEventListener('pointermove',event=>{if(!drawing||!Learn.drawing.enabled)return;event.preventDefault();applyPoint(event);});
-  const finish=event=>{if(!drawing)return;drawing=false;stroke=null;if(event&&canvas.hasPointerCapture&&canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);renderLearningBoardToolbar();};
-  canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);
+  canvas.addEventListener('pointermove',event=>{if(event.pointerId!==pointerId)return;event.preventDefault();append(event);});
+  const finish=event=>{
+    if(event.pointerId!==pointerId)return;
+    if(event.type==='pointerup')append(event);
+    if(canvas.hasPointerCapture(pointerId))canvas.releasePointerCapture(pointerId);
+    pointerId=null;stroke=null;onChange();
+  };
+  canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);
+  const observer=new ResizeObserver(redraw);observer.observe(host);
+  canvas.redraw=redraw;canvas.dispose=()=>observer.disconnect();redraw();return canvas;
 }
-function learningBoardHasMarks(state){return!!(state&&Object.values(state.annotations||{}).some(strokes=>strokes&&strokes.length));}
-function syncLearningAnnotationCanvases(){
-  document.querySelectorAll('.learn-annotation-canvas').forEach(canvas=>{canvas.classList.toggle('active',Learn.drawing.enabled);canvas.classList.toggle('eraser',Learn.drawing.tool==='eraser');});
-}
-function toggleLearningBoard(){Learn.drawing.enabled=!Learn.drawing.enabled;renderLearningBoardToolbar();syncLearningAnnotationCanvases();}
-function setLearningBoardTool(tool){if(tool!=='pen'&&tool!=='eraser')return;Learn.drawing.tool=tool;renderLearningBoardToolbar();syncLearningAnnotationCanvases();}
 function clearLearningBoard(){
-  const state=currentLearnState();if(!state)return;state.annotations={};document.querySelectorAll('.learn-annotation-canvas').forEach(canvas=>drawLearningAnnotations(canvas,[]));renderLearningBoardToolbar();
+  const state=currentLearnState();if(!state)return;state.annotations={};
+  document.querySelectorAll('#learn-writing-area .handwriting-canvas').forEach(canvas=>canvas.redraw());renderLearningBoardToolbar();
 }
 function renderLearningBoardToolbar(){
   const toolbar=document.getElementById('learn-board-toolbar');const state=currentLearnState();if(!toolbar||!state)return;
-  const enabled=Learn.drawing.enabled;const hasMarks=learningBoardHasMarks(state);
-  toolbar.innerHTML=`<button class="learn-board-btn${enabled?' board-active':''}" type="button" aria-pressed="${enabled}" title="开启或关闭讲解画板" onclick="toggleLearningBoard()">画板</button><button class="learn-board-btn${enabled&&Learn.drawing.tool==='pen'?' tool-active':''}" type="button" ${enabled?'':'disabled'} title="在字上标记" onclick="setLearningBoardTool('pen')">画笔</button><button class="learn-board-btn eraser${enabled&&Learn.drawing.tool==='eraser'?' tool-active':''}" type="button" ${enabled?'':'disabled'} title="删除整条标记" onclick="setLearningBoardTool('eraser')">橡皮</button><button class="learn-board-btn" type="button" ${hasMarks?'':'disabled'} title="清除当前字词的全部标记" onclick="clearLearningBoard()">清除</button>`;
+  const hasMarks=Object.values(state.annotations).some(strokes=>strokes.length);
+  toolbar.innerHTML=`<button class="learn-board-btn" type="button" ${hasMarks?'':'disabled'} title="清除当前字词的全部标记" onclick="clearLearningBoard()">清除</button>`;
 }
 function renderLearningWord(){
   const target=currentLearnTarget();const state=currentLearnState();if(!target||!state)return;
+  const wordNode=document.getElementById('learn-word');let area=document.getElementById('learn-writing-area');
+  if(!area){area=document.createElement('div');area.id='learn-writing-area';area.className='learn-writing-area';wordNode.replaceWith(area);area.appendChild(wordNode);}
+  disposeHandwriting(area);area.querySelectorAll('.handwriting-canvas').forEach(canvas=>canvas.remove());
   const context=learningContext(target);const word=document.getElementById('learn-word');word.innerHTML='';configureHanziWordRow(word,context.chars.length);
   context.chars.forEach((ch,index)=>{
     const current=index===context.current;const unit=document.createElement('div');unit.className='word-grid-unit';
@@ -2589,8 +2577,9 @@ function renderLearningWord(){
     }else{
       fillHanziGrid(grid,ch,data,data?redBlueLayers(ch,data):[],true);
     }
-    attachLearningAnnotationCanvas(grid,index,state);unit.appendChild(grid);word.appendChild(unit);
+    unit.appendChild(grid);word.appendChild(unit);
   });
+  attachHandwritingCanvas(area,state,'word',{onChange:renderLearningBoardToolbar});
 }
 function learningStageName(state){
   if(state.completed)return'太棒了';
@@ -2771,12 +2760,13 @@ function moveLearningTarget(direction){
   clearLearnTimers();Learn.token+=1;Learn.index+=direction;prepareLearnTarget();
 }
 function renderLearningComplete(){
+  disposeHandwriting(document.getElementById('learning-shell'));
   clearLearnTimers();const completed=Learn.targets.filter((_,index)=>Learn.targetStates[index].completed);const withWords=completed.filter(target=>target.hasFocusWord).length;const standalone=completed.length-withWords;const skipped=Learn.targets.length-completed.length;
   document.getElementById('learning-shell').innerHTML=`<div class="learn-complete"><div class="learn-complete-title">本组学习完成</div><div class="learn-complete-meta">已完成 ${completed.length} 个重点字${withWords?`，其中 ${withWords} 个来自重点字词语`:''}${standalone?`<br>${standalone} 个仅有单字语境，添加重点词后可用于复习`:''}${skipped?`<br>${skipped} 个重点字本次未完成`:''}</div><div class="learn-controls" style="margin-top:18px"><button class="btn btn-ghost" onclick="goStudy()">选择其他分组</button><button class="btn btn-primary" onclick="showPage('home')">回到首页</button></div></div>`;
 }
 
 /* ━━━━━ PRODUCT V2: REVIEW ━━━━━ */
-function createReviewTaskState(){return{revealed:false,assessed:false,ratings:{}};}
+function createReviewTaskState(){return{revealed:false,assessed:false,ratings:{},annotations:{}};}
 let ReviewState={mode:null,label:'复习',tasks:[],taskStates:[],items:[],batches:[],batchStates:[],index:0,status:null,renderToken:0,timers:[]};
 function clearReviewTimers(){(ReviewState.timers||[]).forEach(clearTimeout);ReviewState.timers=[];stopSpeech();}
 function reviewLater(fn,delay){const timer=setTimeout(fn,delay);ReviewState.timers.push(timer);return timer;}
@@ -2926,6 +2916,7 @@ function showReviewStep(){
   document.querySelectorAll('.prac-step').forEach(step=>step.classList.remove('active'));document.getElementById('prac-step5').classList.add('active');
 }
 function resetReviewShell(stage='写字练习'){
+  disposeHandwriting(document.getElementById('review-shell'));
   document.getElementById('review-shell').innerHTML=`<div class="flow-head"><span class="flow-step" id="review-stage">${escapeHtml(stage)}</span><div class="flow-dots" id="review-dots"></div></div><div class="review-mode-board" id="review-mode-board"></div><div class="learn-success-celebration" id="review-success" role="status" aria-live="polite" aria-hidden="true"></div>`;
 }
 function showReviewCelebration(onDone){
@@ -3140,9 +3131,17 @@ function renderReviewWord(task,state){
     if(target&&target.positions[0]===index)unit.appendChild(createInlineRating(target.ch,state.ratings[target.ch]));
     else{const space=document.createElement('div');space.className='review-rating-space';unit.appendChild(space);}
     word.appendChild(unit);
+    let handwriting=null;
+    if(target){
+      const clear=document.createElement('button');clear.type='button';clear.className='learn-board-btn review-writing-clear';clear.textContent='清除';clear.title='清除这个字的手写笔迹';
+      const updateClear=()=>{clear.disabled=!(state.annotations[index]||[]).length;};
+      handwriting=attachHandwritingCanvas(grid,state,index,{color:'#374151',width:5,onChange:updateClear});updateClear();
+      clear.onclick=()=>{state.annotations[index]=[];handwriting.redraw();updateClear();};unit.appendChild(clear);
+    }
     loadCharData(ch).then(data=>{
       if(token!==ReviewState.renderToken||!grid.isConnected)return;
       fillHanziGrid(grid,ch,data,data&&(!hidden||state.revealed)?redBlueLayers(ch,data):[],!hidden||state.revealed);
+      if(handwriting)handwriting.redraw();
     });
   });
 }
